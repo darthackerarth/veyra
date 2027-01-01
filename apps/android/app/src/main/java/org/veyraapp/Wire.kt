@@ -113,6 +113,9 @@ internal class Wire(private val socket: SSLSocket) : Closeable {
     fun authenticate(peer: Peer): JSONObject =
         send("AUTH_RESPONSE", "device" to peer.id, "token" to peer.token).expect("CAPABILITIES")
 
+    fun openingStatus(id: String): String =
+        send("OPEN_STATUS", "id" to id).expect("OPEN_RESULT").getString("status")
+
     fun sendUrl(id: String, url: String) {
         send("MEDIA_OFFER", "id" to id, "media" to obj("kind" to "url", "url" to url))
             .expect("TRANSFER_COMPLETE")
@@ -152,7 +155,7 @@ internal class Wire(private val socket: SSLSocket) : Closeable {
     override fun close() = socket.close()
 
     companion object {
-        fun connect(address: Endpoint, pin: String, attempt: Attempt): Wire {
+        fun connect(address: Endpoint, pin: String, attempt: Attempt, connectTimeout: Int = 6000): Wire {
             require(pin.matches(Regex("[a-f0-9]{64}")))
             val trust = object : X509TrustManager {
                 override fun getAcceptedIssuers() = emptyArray<X509Certificate>()
@@ -172,7 +175,7 @@ internal class Wire(private val socket: SSLSocket) : Closeable {
             val raw = Socket()
             try {
                 attempt.track(raw)
-                raw.connect(InetSocketAddress(InetAddress.getByName(address.host), address.port), 6000)
+                raw.connect(InetSocketAddress(InetAddress.getByName(address.host), address.port), connectTimeout)
                 val tls = context.socketFactory.createSocket(raw, address.host, address.port, true) as SSLSocket
                 tls.enabledProtocols = arrayOf("TLSv1.3")
                 tls.soTimeout = 15_000

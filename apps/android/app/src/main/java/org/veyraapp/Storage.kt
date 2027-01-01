@@ -67,9 +67,9 @@ internal class Peers(context: Context) {
 
 internal data class Pending(val id: String, val peer: String, val name: String, val size: Long, val digest: String, val file: File)
 
-internal class Staging(private val context: Context) {
-    private val prefs = context.getSharedPreferences("transfer", Context.MODE_PRIVATE)
-    private val directory = File(context.filesDir, "outbox").apply { mkdirs() }
+internal class Staging(private val context: Context, quick: Boolean = false) {
+    private val prefs = context.getSharedPreferences(if (quick) "quick-transfer" else "transfer", Context.MODE_PRIVATE)
+    private val directory = File(context.filesDir, if (quick) "quick-outbox" else "outbox").apply { mkdirs() }
 
     fun restore(): Pending? {
         val pending = prefs.getString("pending", null)?.let { encoded ->
