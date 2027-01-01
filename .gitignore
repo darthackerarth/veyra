@@ -1,0 +1,14 @@
+/target/
+/dist/
+__pycache__/
+*.pyc
+.gradle/
+**/build/
+local.properties
+.env
+.env.*
+*.pem
+*.der
+*.p12
+*.jks
+*.keystore

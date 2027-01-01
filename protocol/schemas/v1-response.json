@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Veyra v1 response",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "HELLO"
+        },
+        "version": {
+          "const": 1
+        }
+      },
+      "required": [
+        "type",
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "CAPABILITIES"
+        },
+        "chunk_max": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 262144
+        },
+        "file_max": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 17179869184
+        }
+      },
+      "required": [
+        "type",
+        "chunk_max",
+        "file_max"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "PAIR_RESPONSE"
+        },
+        "device": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "token": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "type",
+        "device",
+        "token"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "MEDIA_ACCEPT"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 17179869184
+        }
+      },
+      "required": [
+        "type",
+        "offset"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "TRANSFER_PROGRESS"
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 17179869184
+        }
+      },
+      "required": [
+        "type",
+        "offset"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "TRANSFER_COMPLETE"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "CANCEL"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "PONG"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "ERROR"
+        },
+        "code": {
+          "enum": [
+            "VERSION_OR_HELLO",
+            "PAIR_DENIED",
+            "PEER_LIMIT",
+            "AUTH_REQUIRED",
+            "AUTH_DENIED",
+            "EXPECTED_OFFER",
+            "BAD_ID",
+            "BUSY",
+            "BAD_URL",
+            "OFFER_CONFLICT",
+            "BAD_FILE",
+            "STAGING_LIMIT",
+            "STORAGE",
+            "BAD_CHUNK_OR_STATE",
+            "INTEGRITY",
+            "DESTINATION_EXISTS"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "code"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

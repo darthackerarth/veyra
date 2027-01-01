@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+project=$(realpath "$(dirname "$(realpath "$0")")/..")
+cd "$project/apps/android"
+
+gradle_version=$(gradle --version 2>/dev/null | awk '/^Gradle [0-9]/ { print $2 }')
+if [ "$gradle_version" != "8.11.1" ]; then
+    echo "Install Gradle 8.11.1 and place it on PATH." >&2
+    exit 1
+fi
+if [ -z "${ANDROID_HOME:-}" ] && [ ! -f local.properties ]; then
+    echo "Set ANDROID_HOME or configure the SDK in Android Studio." >&2
+    exit 1
+fi
+gradle --no-daemon --console=plain :app:lintDebug :app:assembleDebug :app:bundleRelease "$@"
+
+version=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)"/\1/p' app/build.gradle.kts)
+test -n "$version"
+mkdir -p "$project/dist"
+install -m 0644 app/build/outputs/apk/debug/app-debug.apk "$project/dist/veyra-$version-debug.apk"
+install -m 0644 app/build/outputs/bundle/release/app-release.aab "$project/dist/veyra-$version-unsigned.aab"
+(cd "$project/dist" && sha256sum "veyra-$version-debug.apk" "veyra-$version-unsigned.aab" > veyra-android.SHA256SUMS)

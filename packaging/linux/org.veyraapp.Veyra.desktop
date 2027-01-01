@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Veyra
+Comment=Receive media over your local network
+Comment[pt_BR]=Receba mídia pela rede local
+Exec=veyra
+Icon=org.veyraapp.Veyra
+Terminal=false
+Categories=Network;FileTransfer;
+StartupNotify=true

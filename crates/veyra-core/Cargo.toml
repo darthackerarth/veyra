@@ -1,0 +1,23 @@
+[package]
+name = "veyra-core"
+version = "0.1.0-alpha"
+edition = "2024"
+rust-version = "1.91"
+license = "MIT"
+repository = "https://github.com/darthackerarth/veyra"
+
+[dependencies]
+ring = "0.17.14"
+rustls = { version = "0.23.45", default-features = false, features = ["ring", "std"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+url = "2.5.8"
+subtle = "2.6.1"
+
+[[bin]]
+name = "veyra-daemon"
+path = "src/main.rs"
+
+[[test]]
+name = "receiver"
+path = "../../tests/integration/receiver.rs"

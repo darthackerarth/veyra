@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+
+VEYRA_DAEMON=/usr/lib/veyra/veyra-daemon
+export VEYRA_DAEMON
+
+case "${1:-}" in
+    "")
+        exec python3 /usr/lib/veyra/veyra_desktop.py
+        ;;
+    daemon)
+        shift
+        exec "$VEYRA_DAEMON" "$@"
+        ;;
+    -h|--help)
+        printf '%s\n' 'Veyra · Swipe. Send. Continue.' \
+            'Usage: veyra' \
+            '       veyra daemon STATE_DIR RECEIVE_DIR BIND_ADDRESS MAX_FILE_MIB'
+        ;;
+    *)
+        printf '%s\n' 'Unknown command. Run veyra --help for usage.' >&2
+        exit 2
+        ;;
+esac
