@@ -1,0 +1,5 @@
+ifaddr==0.2.0
+Pillow==12.2.0
+pystray==0.19.5
+six==1.17.0
+zeroconf==0.148.0

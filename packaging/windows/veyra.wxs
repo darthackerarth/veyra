@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="Veyra" Language="1033" Version="0.3.0"
+           Manufacturer="Arthur Moreira da Silva" UpgradeCode="5A2920D6-A4FE-466B-83FE-F364D57D14F3">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64" />
+    <MajorUpgrade DowngradeErrorMessage="A newer Veyra is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="VeyraIcon" SourceFile="assets/veyra.ico" />
+    <Property Id="ARPPRODUCTICON" Value="VeyraIcon" />
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="Veyra" />
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="VeyraMenu" Name="Veyra" />
+      </Directory>
+    </Directory>
+    <DirectoryRef Id="VeyraMenu">
+      <Component Id="MenuShortcut" Guid="6374F0BA-17C3-4B29-91C9-D5132550A10B" Win64="yes">
+        <Shortcut Id="VeyraStart" Name="Veyra" Target="[INSTALLFOLDER]Veyra.exe" WorkingDirectory="INSTALLFOLDER" />
+        <RemoveFolder Id="RemoveMenu" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\Veyra" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+    <Feature Id="Veyra" Title="Veyra" Level="1">
+      <ComponentGroupRef Id="VeyraFiles" />
+      <ComponentRef Id="MenuShortcut" />
+    </Feature>
+  </Product>
+</Wix>
