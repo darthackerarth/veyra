@@ -18,8 +18,8 @@ internal enum class GestureState {
     TARGET_SELECTED, TRANSFERRING, DELIVERED, OPENED, FAILED, CANCELLED
 }
 
-internal enum class Direction(val mapping: String) {
-    RIGHT("direction_0"), LEFT("direction_1"), UP("direction_2"), DOWN("direction_3");
+internal enum class Direction(val mapping: String, val arrow: String) {
+    RIGHT("direction_0", "→"), LEFT("direction_1", "←"), UP("direction_2", "↑"), DOWN("direction_3", "↓");
 
     companion object {
         fun fromDelta(x: Float, y: Float, min: Float): Direction? {

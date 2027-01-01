@@ -51,7 +51,7 @@ def main(installer):
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
-        settings = {"bind": f"127.0.0.1:{port}", "inbox": str(inbox), "limit": "1",
+        settings = {"bind": f"[::]:{port}", "inbox": str(inbox), "limit": "1",
                     "auto": True, "open_peers": [paired["device"]]}
         (state / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
 
@@ -107,6 +107,9 @@ def main(installer):
                         desktop.wait()
 
         subprocess.run([installed / "Uninstall.exe", "/S"], check=True, timeout=60)
+        end = time.monotonic() + 10
+        while app.exists() and time.monotonic() < end:
+            time.sleep(.1)
         assert not app.exists()
         assert (state / "identity.dpapi").is_file()
         print("PASS: uninstall preserved pairing state")

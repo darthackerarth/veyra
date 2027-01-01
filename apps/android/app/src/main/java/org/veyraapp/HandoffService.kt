@@ -392,7 +392,14 @@ class HandoffService : Service() {
         }
         val title = when (state) {
             GestureState.ARMED -> {
-                val target = armedTargets.joinToString(" · ", transform = ::label).take(85)
+                val target = if (singleTrusted) {
+                    armedTargets.singleOrNull()?.let(::label).orEmpty()
+                } else {
+                    Direction.entries.mapNotNull { direction ->
+                        val id = settings.getString(direction.mapping, null)
+                        armedTargets.find { it.id == id }?.let { "${direction.arrow} ${label(it)}" }
+                    }.joinToString(" · ")
+                }.take(85)
                 val instructions = getString(R.string.quick_armed, target)
                 val source = media?.owner?.take(60)
                 if (source == null) instructions else "$instructions\n$source"

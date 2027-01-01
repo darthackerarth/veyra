@@ -119,6 +119,9 @@ Section "Uninstall"
   Delete "$LOCALAPPDATA\Veyra\receiver.lock"
   Delete "$LOCALAPPDATA\Veyra\settings.json"
   Delete "$LOCALAPPDATA\Veyra\history.sqlite3"
+  Delete "$LOCALAPPDATA\Veyra\receiver.log"
+  Delete "$LOCALAPPDATA\Veyra\receiver.log.1"
+  Delete "$LOCALAPPDATA\Veyra\receiver.log.2"
   RMDir "$LOCALAPPDATA\Veyra"
   done:
 SectionEnd

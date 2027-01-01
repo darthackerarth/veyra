@@ -3,6 +3,8 @@
 import ipaddress
 import json
 import locale
+import logging
+from logging.handlers import RotatingFileHandler
 import os
 from pathlib import Path
 import queue
@@ -93,10 +95,18 @@ class Desktop:
         self.closing = False
         self.seen = {}
         self.paired = set()
+        self.retry_delay = 1
         self.state.mkdir(parents=True, mode=0o700, exist_ok=True)
         if self.state.is_symlink() or (not WINDOWS and (
                 self.state.stat().st_mode & 0o077 or self.state.stat().st_uid != os.getuid())):
             raise PermissionError("Veyra state must be an owned private directory (0700)")
+        self.log = logging.getLogger("veyra.receiver")
+        if WINDOWS:
+            handler = RotatingFileHandler(self.state / "receiver.log", maxBytes=131072,
+                                          backupCount=2, encoding="utf-8")
+            handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+            self.log.addHandler(handler)
+            self.log.setLevel(logging.INFO)
         self.settings_path = self.state / "settings.json"
         self.settings = json.loads(self.settings_path.read_text()) if self.settings_path.exists() else {}
         self.events = queue.Queue(maxsize=512)
@@ -300,6 +310,8 @@ class Desktop:
         kind = event["type"]
         if kind == "ready":
             self.online = True
+            self.retry_delay = 1
+            self.log.info("Receiver ready")
             self.status.set(f"{tr('Receiver is listening')} · {event['address']}")
             self.command("peers")
             host, port = event["address"].rsplit(":", 1)
@@ -319,6 +331,14 @@ class Desktop:
             self.online = False
             self.stop_discovery()
             self.status.set(f"{tr('Receiver unavailable')} · {event['reason']}")
+            if WINDOWS:
+                self.log.warning("Receiver exited unexpectedly")
+                if self.proc is not None:
+                    self.proc.stdin.close()
+                    self.proc = None
+                generation = self.generation
+                self.root.after(self.retry_delay * 1000, lambda: self.retry_receiver(generation))
+                self.retry_delay = min(self.retry_delay * 2, 30)
         elif kind == "invite":
             self.invite_code.set(event["code"])
             if self.invite_timer:
@@ -363,6 +383,7 @@ class Desktop:
                 except OSError:
                     outcome = "failed"
             self.command("open_result", id=event["id"], status=outcome)
+            self.log.info("Received %s; opening %s", kind, outcome)
             if WINDOWS and self.root.state() == "withdrawn":
                 self.tray.notify(tr("Open request accepted" if outcome == "accepted" else "Received"))
             self.progress["value"] = 100
@@ -370,6 +391,10 @@ class Desktop:
             self.refresh_history()
         elif kind == "control_error":
             self.note.set(tr("Receiver operation failed."))
+
+    def retry_receiver(self, generation):
+        if not self.closing and not self.paused and generation == self.generation:
+            self.start()
 
     def check_discovery(self, process):
         if process is self.discovery and process.poll() is not None:
@@ -554,6 +579,7 @@ class Desktop:
         self.expire_code()
 
     def close(self):
+        self.closing = True
         self.stop()
         if self.tray is not None:
             self.tray.close()
