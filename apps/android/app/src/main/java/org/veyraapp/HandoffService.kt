@@ -515,7 +515,6 @@ class HandoffTile : TileService() {
         }
     }
 
-    @Suppress("DEPRECATION")
     override fun onClick() {
         super.onClick()
         unlockAndRun {
@@ -524,9 +523,14 @@ class HandoffTile : TileService() {
                 if (Build.VERSION.SDK_INT >= 34) {
                     startActivityAndCollapse(PendingIntent.getActivity(this, 7, intent, PendingIntent.FLAG_IMMUTABLE))
                 } else {
-                    startActivityAndCollapse(intent)
+                    collapseOnLegacyAndroid(intent)
                 }
             }
         }
     }
+    // The PendingIntent overload was introduced in API 34.
+    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated")
+    @Suppress("DEPRECATION")
+    private fun collapseOnLegacyAndroid(intent: Intent) = startActivityAndCollapse(intent)
+
 }

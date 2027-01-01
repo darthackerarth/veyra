@@ -1,0 +1,44 @@
+"""Install the Android artifact and verify the opt-in service survives HOME."""
+import re
+import subprocess
+import sys
+import time
+from xml.etree import ElementTree
+
+PACKAGE = "org.veyraapp"
+
+
+def adb(*args):
+    return subprocess.check_output(["adb", *args], timeout=45, text=True)
+
+
+def main(apk):
+    adb("install", "-r", apk)
+    adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
+    started = adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
+    assert "Status: ok" in started, started
+    width, height = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
+    for _ in range(14):
+        adb("shell", "uiautomator", "dump", "/sdcard/veyra-test.xml")
+        xml = ElementTree.fromstring(adb("shell", "cat", "/sdcard/veyra-test.xml"))
+        service = xml.find(".//node[@text='Keep Veyra ready in the background']")
+        if service is not None:
+            x1, y1, x2, y2 = map(int, re.findall(r"\d+", service.attrib["bounds"]))
+            adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+            break
+        adb("shell", "input", "swipe", str(width // 2), str(height * 4 // 5),
+            str(width // 2), str(height // 3), "400")
+    else:
+        raise RuntimeError("Quick handoff setting was not visible")
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    for _ in range(12):
+        services = adb("shell", "dumpsys", "activity", "services", PACKAGE)
+        if "HandoffService" in services and "isForeground=true" in services:
+            print("PASS: APK installed and foreground handoff service remained active after HOME")
+            return
+        time.sleep(.5)
+    raise RuntimeError(f"Android foreground handoff service was not active after HOME: {services}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])

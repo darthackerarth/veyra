@@ -113,8 +113,44 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+      - name: Audit resolved Android Maven dependencies
+        run: python3 scripts/android-audit.py apps/android/app/build/reports/veyra-dependencies.tsv 0.3.0-alpha --audit
+
+  android-emulator:
+    runs-on: ubuntu-24.04
+    needs: [android]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: veyra-android
+          path: dist/
+      - name: Boot Android 15 and exercise the APK
+        shell: bash
+        run: |
+          sudo chown "$USER" /dev/kvm
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image="system-images;android-35;google_apis;x86_64"
+          "$sdk/sdkmanager" --install "$image" "emulator" "platform-tools"
+          echo no | "$sdk/avdmanager" create avd -n veyra-ci -k "$image" --force
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          "$ANDROID_HOME/emulator/emulator" -avd veyra-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect &
+          emulator_pid=$!
+          trap 'adb emu kill || kill "$emulator_pid"' EXIT
+          timeout 180 adb wait-for-device
+          for i in $(seq 1 100); do
+            if [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; then break; fi
+            sleep 2
+          done
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          python3 tests/end_to_end/android_emulator.py dist/*-debug.apk
+
   alpha:
-    needs: [linux, android, windows, audit]
+    needs: [linux, android, android-emulator, windows, audit]
     if: github.event_name == 'workflow_dispatch' && inputs.physical_tests_verified && github.ref == 'refs/tags/v0.3.0-alpha'
     runs-on: ubuntu-24.04
     permissions:
