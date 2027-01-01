@@ -79,6 +79,11 @@ def exercise(core, mib, benchmark):
                         event = json.loads(line)
                         if event["type"] in {"url", "file"}:
                             events.append(event)
+                        if event["type"] == "url":
+                            proc.stdin.write(json.dumps({
+                                "type": "open_result", "id": event["id"], "status": "skipped",
+                            }) + "\n")
+                            proc.stdin.flush()
 
                 reader = threading.Thread(target=collect_events, daemon=True)
                 reader.start()
@@ -87,14 +92,25 @@ def exercise(core, mib, benchmark):
                     assert peer["type"] == "PAIR_RESPONSE"
 
                 def auth(channel):
-                    assert frame(channel, "AUTH_RESPONSE", device=peer["device"],
-                                 token=peer["token"])["type"] == "CAPABILITIES"
+                    caps = frame(channel, "AUTH_RESPONSE", device=peer["device"], token=peer["token"])
+                    assert caps["type"] == "CAPABILITIES" and caps["open_status"] is True
 
                 with connect(port, fingerprint) as channel:
                     auth(channel)
                     assert frame(channel, "MEDIA_OFFER", id="1" * 32, media={
                         "kind": "url", "url": "https://example.com/watch?t=12"
                     })["type"] == "TRANSFER_COMPLETE"
+
+                with connect(port, fingerprint) as channel:
+                    auth(channel)
+                    assert frame(channel, "OPEN_STATUS", id="1" * 32) == {
+                        "type": "OPEN_RESULT", "status": "skipped",
+                    }
+                with connect(port, fingerprint) as channel:
+                    auth(channel)
+                    assert frame(channel, "OPEN_STATUS", id="9" * 32) == {
+                        "type": "OPEN_RESULT", "status": "unknown",
+                    }
 
                 chunk = b"Veyra LAN data!\x00" * 16_384  # 256 KiB
                 assert len(chunk) == 262_144
@@ -128,7 +144,7 @@ def exercise(core, mib, benchmark):
                 with next(inbox.glob("*-fixture.bin")).open("rb") as file:
                     assert hashlib.file_digest(file, "sha256").hexdigest() == media["sha256"]
                 elapsed = time.monotonic() - started
-                print("PASS: loopback pairing, TLS 1.3, URL and resumed verified file")
+                print("PASS: loopback pairing, TLS 1.3, URL, opening receipts and resumed verified file")
                 if benchmark:
                     print(f"{mib} MiB in {elapsed:.3f}s ({mib / elapsed:.2f} MiB/s, loopback including verification)")
             finally:
