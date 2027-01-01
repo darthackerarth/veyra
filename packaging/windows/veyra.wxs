@@ -5,7 +5,7 @@
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64" />
     <MajorUpgrade DowngradeErrorMessage="A newer Veyra is already installed." />
     <MediaTemplate EmbedCab="yes" />
-    <Icon Id="VeyraIcon" SourceFile="assets/veyra.ico" />
+    <Icon Id="VeyraIcon" SourceFile="$(var.AppIcon)" />
     <Property Id="ARPPRODUCTICON" Value="VeyraIcon" />
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="ProgramFiles64Folder">

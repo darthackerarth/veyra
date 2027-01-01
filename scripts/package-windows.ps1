@@ -11,8 +11,9 @@ try {
     New-Item -ItemType Directory -Path $output, $working -Force | Out-Null
 
     cargo build --release --locked --target $target
+    $icon = Join-Path $root 'assets/veyra.ico'
     $freeze = @('--noconfirm', '--clean', '--windowed', '--onedir', '--name', 'Veyra',
-        '--paths', 'apps/desktop', '--icon', 'assets/veyra.ico', '--add-data', 'assets/veyra.ico:assets',
+        '--paths', 'apps/desktop', '--icon', $icon, '--add-data', "${icon}:assets",
         '--hidden-import', 'pystray._win32', '--collect-submodules', 'zeroconf', '--distpath', $working,
         '--workpath', (Join-Path $working 'build'), '--specpath', $working, 'apps/desktop/veyra_desktop.py')
     python -m PyInstaller @freeze
@@ -35,7 +36,7 @@ try {
         $mainObject = Join-Path $working 'main.wixobj'
         $filesObject = Join-Path $working 'payload.wixobj'
         & (Join-Path $wix 'candle.exe') -nologo -arch x64 "-dPayload=$payload" -out $filesObject $files
-        & (Join-Path $wix 'candle.exe') -nologo -arch x64 -out $mainObject 'packaging/windows/veyra.wxs'
+        & (Join-Path $wix 'candle.exe') -nologo -arch x64 "-dAppIcon=$icon" -out $mainObject 'packaging/windows/veyra.wxs'
         & (Join-Path $wix 'light.exe') -nologo -sice:ICE57 -out $installer $mainObject $filesObject
         Remove-Item (Join-Path $output 'Veyra-x64.wixpdb')
     }
