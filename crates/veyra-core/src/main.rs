@@ -70,11 +70,22 @@ fn run() -> io::Result<()> {
         fingerprint.clone(),
         limit * 1024 * 1024,
     )?);
-    let listener = TcpListener::bind(bind)?;
+    let listener = match TcpListener::bind(bind) {
+        Ok(listener) => listener,
+        Err(error)
+            if cfg!(windows)
+                && bind.is_ipv6()
+                && bind.ip().is_unspecified()
+                && matches!(error.raw_os_error(), Some(10047 | 10049)) =>
+        {
+            TcpListener::bind(("0.0.0.0", bind.port()))?
+        }
+        Err(error) => return Err(error),
+    };
     let address = listener.local_addr()?;
     let mut listeners = Vec::with_capacity(2);
     listeners.push(listener);
-    if cfg!(windows) && bind.is_ipv6() && bind.ip().is_unspecified() {
+    if cfg!(windows) && address.is_ipv6() && address.ip().is_unspecified() {
         listeners.push(TcpListener::bind(("0.0.0.0", address.port()))?);
     }
     for listener in &listeners {
