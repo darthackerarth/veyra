@@ -12,7 +12,7 @@ if [ -z "${ANDROID_HOME:-}" ] && [ ! -f local.properties ]; then
     echo "Set ANDROID_HOME or configure the SDK in Android Studio." >&2
     exit 1
 fi
-gradle --no-daemon --console=plain :app:lintDebug :app:assembleDebug :app:bundleRelease :app:veyraDependencyInventory "$@"
+gradle --no-daemon --no-build-cache --console=plain :app:lintDebug :app:assembleDebug :app:bundleRelease :app:veyraDependencyInventory "$@"
 
 version=$(sed -n 's/^[[:space:]]*versionName = "\([^"]*\)"/\1/p' app/build.gradle.kts)
 test -n "$version"
