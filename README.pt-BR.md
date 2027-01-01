@@ -8,6 +8,10 @@ O Veyra envia links e arquivos de um celular Android para um computador Linux pe
 
 [English](README.md) · [Arquitetura](docs/ARCHITECTURE.md) · [Protocolo](docs/PROTOCOL.md) · [Resultados de testes](docs/TEST_REPORT.md) · [Roadmap](ROADMAP.md)
 
+## Veyra 0.3 alpha
+
+A atualização está em validação no [PR de Windows e envio por gestos](https://github.com/darthackerarth/veyra/pull/1). Consulte a [instalação Windows](docs/WINDOWS_INSTALLATION.md), a [matriz de apps](docs/COMPATIBILITY.md) e o [roteiro de aceitação](docs/ACCEPTANCE_03.md).
+
 ## Estado da versão
 
 O receptor Linux amd64 foi compilado e empacotado no Kali. No GitHub Actions, os testes Linux por TCP e da interface gráfica passaram, e o build Android gerou um [APK de depuração e um AAB sem assinatura](https://github.com/darthackerarth/veyra/actions/runs/53175727291/artifacts/18414819114). A validação com um aparelho Android e um desktop Linux segue pendente. Veja a [compatibilidade](docs/COMPATIBILITY.md).

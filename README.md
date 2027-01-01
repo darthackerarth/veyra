@@ -10,6 +10,10 @@ Veyra sends links and files from an Android phone to a Linux desktop over the lo
 
 [Português brasileiro](README.pt-BR.md) · [Architecture](docs/ARCHITECTURE.md) · [Protocol](docs/PROTOCOL.md) · [Test report](docs/TEST_REPORT.md) · [Roadmap](ROADMAP.md)
 
+## Veyra 0.3 alpha
+
+Windows and Android quick handoff are in validation in the [draft pull request](https://github.com/darthackerarth/veyra/pull/1). See [Windows installation](docs/WINDOWS_INSTALLATION.md), [app compatibility](docs/COMPATIBILITY.md), and [physical acceptance](docs/ACCEPTANCE_03.md).
+
 ## Development status
 
 The Linux amd64 receiver was built and packaged on Kali. GitHub Actions passed the Linux TCP and GUI tests and built an [Android debug APK and unsigned AAB](https://github.com/darthackerarth/veyra/actions/runs/53175727291/artifacts/18414819114). Physical Android–Linux validation is pending. Check [Compatibility](docs/COMPATIBILITY.md) for verified behavior and current limits.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0-alpha
+
+- Windows x64 desktop agent, tray and optional login startup.
+- Android foreground service, authorized floating control, directional selection and media-session resolver.
+- Local opening receipts for previously authorized Windows senders, with file integrity verification.
+- Windows installers and CI, cross-platform SHA-256 manifests, dependency inventories and audit gates.
+- Physical Android and Windows 11 validation remains a release criterion.
+
 ## Unreleased — 0.1.0-alpha candidate
 
 - Adopt the Veyra product identity across the CLI, packages, app identifiers, DNS-SD service and pairing invitations.

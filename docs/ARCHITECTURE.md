@@ -2,39 +2,24 @@
 
 ```mermaid
 flowchart LR
-    Share[Android Share Sheet or document picker] --> Activity[Android activity and in-app gestures]
-    Activity --> Android[Android TLS client]
-    Android --> KeyStore[(Android Keystore)]
-    Android --> Outbox[(Private staging)]
-    Avahi[Desktop Avahi publisher] -. DNS-SD hints .-> Activity
-    Android == Pinned TLS 1.3 over TCP ==> Core[Rust receiver]
-    Core --> Trust[(Private identity and peer verifiers)]
-    Core --> Inbox[(Staging and receiving directory)]
-    Core -->|Private subprocess pipes| GUI[Tk desktop]
-    GUI --> History[(SQLite receipt history)]
-    GUI --> Browser[System browser]
-    GUI --> MPV[mpv on explicit confirmation]
+    Source[Share Sheet or authorized media session] --> Android[Android UI and Global Gesture Engine]
+    Overlay[Optional purple overlay and Quick Settings tile] --> Android
+    Android --> Service[Foreground service and transfer outbox]
+    Service --> KeyStore[(Android Keystore)]
+    Discovery[DNS-SD on physical LAN] -. addresses .-> Service
+    Service == Pinned TLS 1.3 ==> Core[Rust receiver]
+    Core --> Inbox[(Verified media and receipt state)]
+    Core <-->|Inherited stdio pipes| GUI[Tk session agent]
+    GUI --> Browser[Default browser or Windows media player]
+    GUI --> Tray[Windows tray and startup]
 ```
 
-The two endpoints are separate applications. The Linux receiver accepts one operation per TLS connection, and the Android activity initiates outbound sessions. The Rust library separates framing and validation, identity and TLS configuration, and the transfer state machine. The Linux binary supervises network concurrency and passes typed events to the desktop. Python owns Avahi advertisement, SQLite history and process launches. Android owns the authorized content URI, encrypted trust records, file staging and swipe mappings. There is no cloud dependency or telemetry.
+The Windows Tk agent runs in the signed-in user's session and owns the native tray menu, settings, authorizations and browser/player requests. Closing the window withdraws it. A session-scoped mutex prevents duplicate agents, and small named events signal show or quit. The Rust child uses a scoped filesystem lock for state and the inbox. The agent and child exchange JSON on inherited pipes. No network-accessible management endpoint is exposed. Windows starts from the current user's Run entry when authorized and the receiver runs with the user's privileges.
 
-The Kotlin project intentionally uses platform APIs and no app-level third-party runtime SDK beyond Kotlin. AGP 8.9.2 and Gradle 8.11.1 are pinned together. Android Keystore provides AES-GCM encryption for the serialized peer store. The JSSE provider negotiates TLS and checks the exact certificate pin before any application message is sent.
+On Windows the Rust process uses an ephemeral P-256 CNG key and Windows DPAPI to store the private key for the current user. The stable certificate and the verifier directory stay in the user's profile. On Linux the identity uses an OpenSSL-generated P-256 key and private Unix permissions. Publication uses verified same-volume hard links. On Windows, filesystem recovery relies on file flush and NTFS behavior because the Unix directory sync does not carry over. Both use rustls TLS 1.3 and the AWS-LC provider, with existing full-certificate pinning and device verifier formats.
 
-The Rust receiver uses rustls with the ring provider, Serde JSON, URL parsing with the `url` crate, and subtle for constant-time comparisons. OpenSSL generates the initial P-256 certificate and key. The choice uses the locally available toolchain and ecosystem primitives with no custom cryptographic algorithms. Ring is under security-only maintenance by the rustls team, and dependency review should track provider options. [RustSec maintenance advisory](https://rustsec.org/advisories/RUSTSEC-2025-0007.html)
+Windows advertisement uses DNS-SD on addresses reported for active physical adapters and periodically rechecks them after network changes. Linux keeps its Avahi publisher. Android uses NSD candidates and the stored numeric IP as fallback. The suffix in the advertised instance is a discovery hint. Authentication and receipts stay scoped to the pinned endpoint and paired sender.
 
-Tk was selected for the first Linux build because this Kali environment already had Python/Tk and lacked WebKitGTK and network access for Tauri dependencies. The local process boundary keeps the receiver callable from a future desktop client. The unified core crate has modules for distinct responsibilities and can be split once a second consumer needs them. Linux-specific pieces include the local private-directory permission check, Avahi, atomic hard links and launch commands. macOS, Windows and iOS need native implementation and testing.
+The Android Global Gesture Engine has explicit states from `IDLE` through activation, resolution, `ARMED`, directional selection and `TRANSFERRING`. `DELIVERED` follows the authenticated receipt and `OPENED` follows an accepted OS launch request. Timeout and errors go to `CANCELLED` and `FAILED` and return to idle after feedback. The foreground service owns the floating window, listens for Wi-Fi/Ethernet changes and holds a separate resumable outbox. The media resolver checks only a uniquely playing session, prefers an explicit usable identifier and falls back to the existing Share Sheet flow. The desktop retains no URL in its disk history; current URLs remain in the session's memory.
 
-## Component names
-
-| Component | Current form |
-| --- | --- |
-| `veyra-core` | Rust workspace crate |
-| `veyra-protocol`, `veyra-security` | Framing and identity modules within `veyra-core` |
-| `veyra-discovery` | Avahi publisher and Android DNS-SD client |
-| `veyra-transport`, `veyra-media` | TLS and receive logic in the Rust crate, with Android sending and media input |
-| `veyra-desktop` | Tk desktop application |
-| `veyra-android` | Kotlin Android project |
-| `veyra-cli`, `veyra-daemon` | Linux entry point `veyra` and Rust receiver binary |
-| `veyra-ios` | Planned iOS application |
-
-Default runtime locations are `~/.local/state/veyra` and `~/Veyra`. The state directory can be changed with `XDG_STATE_HOME`. No root privileges are needed to run the application.
+See [protocol semantics](PROTOCOL.md), [application compatibility](COMPATIBILITY.md) and [physical acceptance](ACCEPTANCE_03.md).
