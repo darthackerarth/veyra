@@ -6,17 +6,12 @@ use std::{
     os::windows::{
         fs::MetadataExt,
         io::{AsRawHandle, RawHandle},
-        process::CommandExt,
     },
     path::Path,
-    process::{Command, Stdio},
-    sync::Mutex,
-    thread,
-    time::Duration,
 };
 
 const REPARSE_POINT: u32 = 0x400;
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+use zeroize::Zeroize;
 
 pub fn private_dir(path: &Path) -> io::Result<()> {
     fs::create_dir_all(path)?;
@@ -30,73 +25,28 @@ pub fn private_dir(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-// Uses the Windows 11 .NET Framework and an ephemeral CNG key. The only
-// persisted private key is a DPAPI blob bound to the interactive user.
-const GENERATE: &str = r#"
-$ErrorActionPreference = 'Stop'
-trap {
-    [Console]::Error.WriteLine($_.Exception.GetType().Name)
-    exit 1
-}
-Add-Type -AssemblyName System.Security
-$parameters = [Security.Cryptography.CngKeyCreationParameters]::new()
-$parameters.ExportPolicy = [Security.Cryptography.CngExportPolicies]::AllowPlaintextExport
-$key = [Security.Cryptography.CngKey]::Create([Security.Cryptography.CngAlgorithm]::ECDsaP256, $null, $parameters)
-$ecdsa = [Security.Cryptography.ECDsaCng]::new($key)
-try {
-    $subject = [Security.Cryptography.X509Certificates.X500DistinguishedName]::new('CN=Veyra')
-    $request = [Security.Cryptography.X509Certificates.CertificateRequest]::new($subject, $ecdsa, [Security.Cryptography.HashAlgorithmName]::SHA256)
-    $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($false, $false, 0, $true))
-    $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new([Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature, $true))
-    $now = [DateTimeOffset]::UtcNow
-    $cert = $request.CreateSelfSigned($now.AddDays(-1), $now.AddYears(10))
-    try {
-        $raw = $key.Export([Security.Cryptography.CngKeyBlobFormat]::Pkcs8PrivateBlob)
-        try {
-            $protected = [Security.Cryptography.ProtectedData]::Protect($raw, $null, [Security.Cryptography.DataProtectionScope]::CurrentUser)
-            $writer = [IO.BinaryWriter]::new([Console]::OpenStandardOutput())
-            $writer.Write([int]$cert.RawData.Length)
-            $writer.Write([byte[]]$cert.RawData)
-            $writer.Write([byte[]]$protected)
-            $writer.Flush()
-        } finally { [Array]::Clear($raw, 0, $raw.Length) }
-    } finally { $cert.Dispose() }
-} finally { $ecdsa.Dispose(); $key.Dispose() }
-"#;
-
-static GENERATING: Mutex<()> = Mutex::new(());
-
 fn generate_identity() -> io::Result<Vec<u8>> {
-    let _guard = GENERATING.lock().unwrap();
-    let root =
-        std::env::var_os("SystemRoot").ok_or_else(|| io::Error::other("SystemRoot missing"))?;
-    let executable = Path::new(&root).join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
-    let mut error = io::Error::other("Windows certificate generation failed");
-    for delay in [0, 250] {
-        if delay > 0 {
-            thread::sleep(Duration::from_millis(delay));
-        }
-        let output = Command::new(&executable)
-            .args([
-                "-NoLogo",
-                "-NoProfile",
-                "-NonInteractive",
-                "-Command",
-                GENERATE,
-            ])
-            .creation_flags(CREATE_NO_WINDOW)
-            .stdin(Stdio::null())
-            .output()?;
-        if output.status.success() && !output.stdout.is_empty() {
-            return Ok(output.stdout);
-        }
-        let name = String::from_utf8_lossy(&output.stderr);
-        let name = name.trim();
-        if name.len() <= 70 && name.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
-            error = io::Error::other(format!("Windows certificate generation failed ({name})"));
-        }
-    }
-    Err(error)
+    let now = time::OffsetDateTime::now_utc();
+    let mut params =
+        rcgen::CertificateParams::new(vec!["veyra.local".into()]).map_err(io::Error::other)?;
+    params.not_before = now - time::Duration::days(1);
+    params.not_after = now + time::Duration::days(3650);
+    params
+        .distinguished_name
+        .push(rcgen::DnType::CommonName, "Veyra");
+    params.key_usages = vec![rcgen::KeyUsagePurpose::DigitalSignature];
+    params.extended_key_usages = vec![rcgen::ExtendedKeyUsagePurpose::ServerAuth];
+    let key =
+        rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).map_err(io::Error::other)?;
+    let cert = params.self_signed(&key).map_err(io::Error::other)?;
+    let cert = cert.der().as_ref();
+    let mut raw = key.serialize_der();
+    let protected = dpapi(&mut raw, true);
+    raw.zeroize();
+    let mut identity = (cert.len() as u32).to_le_bytes().to_vec();
+    identity.extend_from_slice(cert);
+    identity.extend_from_slice(&protected?);
+    Ok(identity)
 }
 
 #[repr(C)]
@@ -107,6 +57,15 @@ struct DataBlob {
 
 #[link(name = "crypt32")]
 unsafe extern "system" {
+    fn CryptProtectData(
+        input: *const DataBlob,
+        description: *const u16,
+        entropy: *const DataBlob,
+        reserved: *mut std::ffi::c_void,
+        prompt: *mut std::ffi::c_void,
+        flags: u32,
+        output: *mut DataBlob,
+    ) -> i32;
     fn CryptUnprotectData(
         input: *const DataBlob,
         description: *mut *mut u16,
@@ -118,10 +77,10 @@ unsafe extern "system" {
     ) -> i32;
 }
 
-fn unprotect(mut ciphertext: Vec<u8>) -> io::Result<Vec<u8>> {
+fn dpapi(bytes: &mut [u8], protect: bool) -> io::Result<Vec<u8>> {
     let input = DataBlob {
-        count: ciphertext.len().try_into().map_err(io::Error::other)?,
-        data: ciphertext.as_mut_ptr(),
+        count: bytes.len().try_into().map_err(io::Error::other)?,
+        data: bytes.as_mut_ptr(),
     };
     let mut output = DataBlob {
         count: 0,
@@ -130,15 +89,28 @@ fn unprotect(mut ciphertext: Vec<u8>) -> io::Result<Vec<u8>> {
     // The input is readable for count bytes and the output is writable.
     // On success DPAPI allocates the output with LocalAlloc.
     let ok = unsafe {
-        CryptUnprotectData(
-            &input,
-            std::ptr::null_mut(),
-            std::ptr::null(),
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            1,
-            &mut output, // CRYPTPROTECT_UI_FORBIDDEN
-        )
+        const UI_FORBIDDEN: u32 = 1;
+        if protect {
+            CryptProtectData(
+                &input,
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                UI_FORBIDDEN,
+                &mut output,
+            )
+        } else {
+            CryptUnprotectData(
+                &input,
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                UI_FORBIDDEN,
+                &mut output,
+            )
+        }
     };
     if ok == 0 {
         return Err(io::Error::last_os_error());
@@ -150,9 +122,7 @@ fn unprotect(mut ciphertext: Vec<u8>) -> io::Result<Vec<u8>> {
     let key = unsafe {
         let raw = std::slice::from_raw_parts_mut(output.data, output.count as usize);
         let key = raw.to_vec();
-        for byte in raw {
-            std::ptr::write_volatile(byte, 0);
-        }
+        raw.zeroize();
         LocalFree(output.data.cast());
         key
     };
@@ -197,7 +167,7 @@ pub fn load_identity(state: &Path) -> io::Result<(Vec<u8>, PrivateKeyDer<'static
     let (cert, protected) = bytes
         .split_at_checked(size)
         .ok_or_else(|| io::Error::other("invalid Windows identity"))?;
-    let key = unprotect(protected.to_vec())?;
+    let key = dpapi(&mut protected.to_vec(), false)?;
     Ok((
         cert.to_vec(),
         PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key)),
