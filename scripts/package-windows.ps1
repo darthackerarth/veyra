@@ -10,7 +10,8 @@ try {
     $payload = Join-Path $working 'Veyra'
     New-Item -ItemType Directory -Path $output, $working -Force | Out-Null
 
-    cargo build --release --locked --target $target
+    $messages = Join-Path $working 'cargo-build.jsonl'
+    cargo build --release --locked --target $target --message-format=json-render-diagnostics > $messages
     $icon = Join-Path $root 'assets/veyra.ico'
     $freeze = @('--noconfirm', '--clean', '--windowed', '--onedir', '--name', 'Veyra',
         '--paths', 'apps/desktop', '--icon', $icon, '--add-data', "${icon}:assets",
@@ -19,10 +20,11 @@ try {
     python -m PyInstaller @freeze
     Copy-Item "target/$target/release/veyra-daemon.exe", LICENSE $payload
 
+    $compiledMetadata = Join-Path $working 'compiled-metadata.json'
     cargo metadata --locked --format-version 1 --filter-platform $target |
-        python scripts/linux-sbom.py > (Join-Path $output 'veyra-windows-rust.cdx.json')
-    cargo metadata --locked --format-version 1 --filter-platform $target |
-        python scripts/collect-notices.py (Join-Path $payload 'licenses')
+        python scripts/select-compiled-rust.py $messages > $compiledMetadata
+    Get-Content -Raw $compiledMetadata | python scripts/linux-sbom.py > (Join-Path $output 'veyra-windows-rust.cdx.json')
+    Get-Content -Raw $compiledMetadata | python scripts/collect-notices.py (Join-Path $payload 'licenses')
     python scripts/windows-inventory.py (Join-Path $payload 'licenses') > (Join-Path $output 'veyra-windows-desktop.cdx.json')
 
     $nsis = Join-Path ${env:ProgramFiles(x86)} 'NSIS/makensis.exe'

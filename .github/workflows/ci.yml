@@ -53,6 +53,8 @@ jobs:
           architecture: x64
       - run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --component rustfmt,clippy
       - run: cargo clippy --locked --target x86_64-pc-windows-msvc --all-targets -- -D warnings
+      - run: cargo test --locked --target x86_64-pc-windows-msvc
+      - run: python tests/end_to_end/lan.py target/x86_64-pc-windows-msvc/debug/veyra-daemon.exe --benchmark
       - run: python -m pip install -r packaging/windows/requirements.txt pyinstaller==6.18.0
       - run: choco install nsis wixtoolset --yes --no-progress
       - run: ./scripts/package-windows.ps1
@@ -61,8 +63,6 @@ jobs:
           name: veyra-windows-x64
           path: dist/
           if-no-files-found: error
-      - run: cargo test --locked --target x86_64-pc-windows-msvc
-      - run: python tests/end_to_end/lan.py target/x86_64-pc-windows-msvc/release/veyra-daemon.exe --benchmark
       - run: python tests/end_to_end/windows.py dist/Veyra-Setup-x64.exe
       - name: Verify MSI installation, if built
         run: |
