@@ -6,12 +6,12 @@ Download and extract the [Android CI artifact](https://github.com/darthackerarth
 
 ## Build from source
 
-The app targets Android SDK 35 and uses Android 10 / API 29 as its minimum. Building requires JDK 17, Gradle 8.11.1, Android SDK Platform 35 and Build Tools 35.0.0. Obtain the tools from their official distributors. The Gradle binary checksum is pinned in [CI](../.github/workflows/ci.yml).
+The app targets Android SDK 35 and uses Android 10 / API 29 as its minimum. Building requires JDK 17, Gradle 8.13, Android SDK Platform 35 and Build Tools 35.0.0. Obtain the tools from their official distributors. The Gradle binary checksum is pinned in [CI](../.github/workflows/ci.yml).
 
 ```sh
 export JAVA_HOME=/absolute/path/to/jdk-17
 export ANDROID_HOME=/absolute/path/to/android-sdk
-export PATH="$JAVA_HOME/bin:/absolute/path/to/gradle-8.11.1/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+export PATH="$JAVA_HOME/bin:/absolute/path/to/gradle-8.13/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 sdkmanager 'platforms;android-35' 'build-tools;35.0.0' platform-tools
 ./scripts/build-android.sh
 adb install -r dist/veyra-0.1.0-alpha-debug.apk

@@ -51,7 +51,8 @@ def main():
         if result.get("next_page_token"):
             raise RuntimeError("OSV returned a paginated audit")
         for advisory in result.get("vulns", []):
-            print(f"{group}:{name}:{version} {advisory['id']}")
+            scope = ",".join(sorted(artifacts[group, name, version]))
+            print(f"{scope} {group}:{name}:{version} {advisory['id']}")
             findings += 1
     print(f"OSV checked {len(artifacts)} resolved Maven coordinates. Findings {findings}.")
     return bool(findings)

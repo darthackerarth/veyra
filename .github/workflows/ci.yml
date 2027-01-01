@@ -100,10 +100,10 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
           curl --proto '=https' --tlsv1.2 --fail --show-error --silent --location \
-            https://services.gradle.org/distributions/gradle-8.11.1-bin.zip -o "$RUNNER_TEMP/gradle.zip"
-          echo "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6  $RUNNER_TEMP/gradle.zip" | sha256sum --check
+            https://services.gradle.org/distributions/gradle-8.13-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          echo "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78  $RUNNER_TEMP/gradle.zip" | sha256sum --check
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/gradle-8.11.1/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/gradle-8.13/bin" >> "$GITHUB_PATH"
       - name: Install Android SDK packages
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0"'
       - run: scripts/build-android.sh
@@ -113,8 +113,19 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  android-audit:
+    runs-on: ubuntu-24.04
+    needs: [android]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: veyra-android
+          path: dist/
       - name: Audit resolved Android Maven dependencies
-        run: python3 scripts/android-audit.py apps/android/app/build/reports/veyra-dependencies.tsv 0.3.0-alpha --audit
+        run: python3 scripts/android-audit.py dist/veyra-android-dependencies.tsv 0.3.0-alpha --audit
 
   android-emulator:
     runs-on: ubuntu-24.04
@@ -150,7 +161,7 @@ jobs:
           python3 tests/end_to_end/android_emulator.py dist/*-debug.apk
 
   alpha:
-    needs: [linux, android, android-emulator, windows, audit]
+    needs: [linux, android, android-audit, android-emulator, windows, audit]
     if: github.event_name == 'workflow_dispatch' && inputs.physical_tests_verified && github.ref == 'refs/tags/v0.3.0-alpha'
     runs-on: ubuntu-24.04
     permissions:
