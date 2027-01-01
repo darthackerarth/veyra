@@ -146,16 +146,27 @@ jobs:
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
           image="system-images;android-35;google_apis;x86_64"
           "$sdk/sdkmanager" --install "$image" "emulator" "platform-tools"
-          echo no | "$sdk/avdmanager" create avd -n veyra-ci -k "$image" --force
+          export ANDROID_USER_HOME="$RUNNER_TEMP/veyra-android-user"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/veyra-android-avd"
+          mkdir -p "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME"
+          avd_path="$ANDROID_AVD_HOME/veyra-ci.avd"
+          "$sdk/avdmanager" create avd --name veyra-ci --package "$image" --path "$avd_path" --force <<< no
+          test -s "$avd_path/config.ini"
+          if [[ ! -f "$ANDROID_AVD_HOME/veyra-ci.ini" ]]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$avd_path" > "$ANDROID_AVD_HOME/veyra-ci.ini"
+          fi
+          emulator="$ANDROID_HOME/emulator/emulator"
+          "$emulator" -list-avds | grep -x veyra-ci
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          "$ANDROID_HOME/emulator/emulator" -avd veyra-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect &
+          "$emulator" -avd veyra-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect &
           emulator_pid=$!
-          trap 'adb emu kill || kill "$emulator_pid"' EXIT
-          timeout 180 adb wait-for-device
-          for i in $(seq 1 100); do
-            if [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; then break; fi
+          trap 'adb emu kill || kill "$emulator_pid" || true' EXIT
+          for i in $(seq 1 150); do
+            kill -0 "$emulator_pid"
+            if [[ $(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then break; fi
             sleep 2
           done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
           python3 tests/end_to_end/android_emulator.py dist/*-debug.apk
