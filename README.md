@@ -12,12 +12,12 @@ Veyra sends links and files from an Android phone to a Linux desktop over the lo
 
 ## Development status
 
-The Linux amd64 receiver was built and packaged on Kali. The Android client is present in source and awaits an SDK build and physical Android–Linux validation. Rust integration tests use actual TLS 1.3 records and a real filesystem. Check [Compatibility](docs/COMPATIBILITY.md) for verified behavior and current limits.
+The Linux amd64 receiver was built and packaged on Kali. GitHub Actions passed the Linux TCP and GUI tests and built an [Android debug APK and unsigned AAB](https://github.com/darthackerarth/veyra/actions/runs/53175727291/artifacts/18414819114). Physical Android–Linux validation is pending. Check [Compatibility](docs/COMPATIBILITY.md) for verified behavior and current limits.
 
 ## Quick start
 
 1. Install the [.deb or source build](docs/LINUX_INSTALLATION.md). Launch **Veyra** from the menu as a normal user.
-2. [Build and install the Android APK](docs/ANDROID_INSTALLATION.md). Connect the phone and Linux machine to the same network.
+2. [Install the Android debug APK or build it from source](docs/ANDROID_INSTALLATION.md). Connect the phone and Linux machine to the same network.
 3. On Linux, select **New pairing code**. On Android, select the discovered receiver or enter its local IP address, paste the complete invitation and tap **Pair**. Transfer the invitation privately within two minutes.
 4. From a phone browser, select **Share → Veyra** and tap **Send**. To send a local video, select it through **Choose file** or share it from a file manager.
 5. On Linux, open **Activity** and select the received item. Web links use the system browser. For available audio and video, install mpv and confirm **Open selected**.

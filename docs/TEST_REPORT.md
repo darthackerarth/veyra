@@ -20,6 +20,12 @@ Environment: Kali Linux Rolling amd64, Rust 1.99.0, OpenSSL 3.6.4, Python 3.14 a
 | Wi-Fi throughput, discovery latency and battery | Not measured | TCP and physical-device constraints |
 | Release workflow | Configured | Release remains gated on physical Android–Linux tests |
 
+## Hosted CI verification for Veyra
+
+The [Veyra identity validation run](https://github.com/darthackerarth/veyra/actions/runs/53175727291) passed the Ubuntu Linux build, unit and integration tests, real TCP/TLS loopback, and Tk smoke test. The Android job passed lint, compiled the debug APK and unsigned release AAB, and uploaded both, with checksums, in the [Android CI artifact](https://github.com/darthackerarth/veyra/actions/runs/53175727291/artifacts/18414819114). These results cover the build and receiver tests. Testing on a physical Android phone remains pending.
+
+The [RustSec audit](https://github.com/darthackerarth/veyra/actions/runs/53175727291/job/164667766318) exited with nine advisory findings in the locked `rustls`, `rustls-webpki`, `serde_json` and `url` dependencies, and three warnings for yanked Serde packages. No dependency versions were changed during the identity update. This run produced test builds and no alpha release.
+
 ## Integration coverage
 
 1. Full certificate pin, TLS 1.3 negotiation, random device credential, token rejection, revocation, single-use invite and absence of the invite text from captured TLS records.

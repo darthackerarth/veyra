@@ -3,14 +3,16 @@
 | Platform or feature | State | Verification |
 | --- | --- | --- |
 | Kali Linux amd64 receiver | Compiles and packages | Rust integration tests and local DEB inspection |
-| Kali Linux desktop GUI | Implemented | Python syntax validated. Display and TCP checks require another environment |
-| Android API 29–35 sender | Implemented in source | SDK build and real phone tests pending |
-| Debian, Ubuntu, Fedora, Arch | Candidate Linux platforms | Individual builds and UI validation pending |
+| Linux desktop GUI | Implemented | Hosted Ubuntu runner passed TCP and GUI smoke tests. Kali build and package validated locally. |
+| Android sender, minimum API 29, target API 35 | APK and AAB built in CI | Lint and compilation passed. Physical phone tests pending. |
+| Debian, Fedora, Arch | Candidate Linux platforms | Individual builds and desktop validation pending |
 | Windows 10/11, macOS, iOS | Planned | No builds or platform support claim |
 | LAN mDNS/DNS-SD and manual IP | Implemented in source | Physical discovery and IPv4/IPv6 interoperability pending |
 | TLS 1.3, pinning, pairing, checksummed resume | Verified at protocol level | Rust integration suite over real TLS records |
 | BLE and Bluetooth Classic | Planned | No GATT or Classic transport |
 | Chromium-family and Firefox extensions | Planned | No native messaging or browser extension build |
+
+See the [hosted Linux and Android build](https://github.com/darthackerarth/veyra/actions/runs/53175727291) for job details.
 
 ## Media integrations
 

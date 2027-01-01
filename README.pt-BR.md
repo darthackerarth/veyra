@@ -10,12 +10,12 @@ O Veyra envia links e arquivos de um celular Android para um computador Linux pe
 
 ## Estado da versão
 
-O receptor Linux amd64 foi compilado e empacotado no Kali. O cliente Android está no código-fonte e ainda precisa ser compilado com o SDK e validado com um aparelho Android e um desktop Linux. Os testes de integração Rust usam TLS 1.3 real e um sistema de arquivos real. Veja a [compatibilidade](docs/COMPATIBILITY.md).
+O receptor Linux amd64 foi compilado e empacotado no Kali. No GitHub Actions, os testes Linux por TCP e da interface gráfica passaram, e o build Android gerou um [APK de depuração e um AAB sem assinatura](https://github.com/darthackerarth/veyra/actions/runs/53175727291/artifacts/18414819114). A validação com um aparelho Android e um desktop Linux segue pendente. Veja a [compatibilidade](docs/COMPATIBILITY.md).
 
 ## Primeiro envio
 
 1. [Instale o pacote .deb ou compile no Linux](docs/LINUX_INSTALLATION.md). Abra **Veyra** como usuário normal.
-2. [Compile e instale o APK Android](docs/ANDROID_INSTALLATION.md). Conecte o celular e o computador à mesma rede.
+2. [Instale o APK Android de depuração ou compile pelo código-fonte](docs/ANDROID_INSTALLATION.md). Conecte o celular e o computador à mesma rede.
 3. No computador, clique em **Novo código de pareamento**. No celular, selecione o dispositivo descoberto ou digite seu IP local, cole o convite completo e toque em **Parear**. Transfira o convite por um canal privado em até dois minutos.
 4. No navegador do celular, use **Compartilhar → Veyra** e toque em **Enviar**. Para enviar um vídeo local, use **Escolher arquivo** ou compartilhe pelo gerenciador de arquivos.
 5. No computador, selecione o item em **Atividade**. Os links usam o navegador padrão. Para abrir um vídeo ou áudio recebido, instale o mpv e confirme em **Abrir selecionado**.
