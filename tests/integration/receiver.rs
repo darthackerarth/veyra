@@ -121,7 +121,8 @@ impl Fixture {
             session.auth(peer),
             Response::Capabilities {
                 chunk_max: 262_144,
-                file_max: 1_048_576
+                file_max: 1_048_576,
+                open_status: false
             }
         ));
         session

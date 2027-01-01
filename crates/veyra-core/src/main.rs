@@ -1,20 +1,19 @@
 use serde_json::{Value, json};
 use std::{
     cell::Cell,
-    fs::OpenOptions,
+    collections::VecDeque,
     io::{self, BufRead, Read, Write},
     net::{IpAddr, SocketAddr, TcpListener, TcpStream},
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     rc::Rc,
     sync::{
-        Arc, Mutex,
+        Arc, Condvar, Mutex,
         atomic::{AtomicBool, Ordering},
     },
     thread,
     time::{Duration, Instant},
 };
-use veyra_core::{receiver::Receiver, security};
+use veyra_core::{protocol::OpenResult, receiver::Receiver, security};
 
 const MAX_CONNECTIONS: usize = 8;
 const IO_TIMEOUT: Duration = Duration::from_secs(15);
@@ -72,14 +71,22 @@ fn run() -> io::Result<()> {
         limit * 1024 * 1024,
     )?);
     let listener = TcpListener::bind(bind)?;
-    listener.set_nonblocking(true)?;
+    let address = listener.local_addr()?;
+    let mut listeners = Vec::with_capacity(2);
+    listeners.push(listener);
+    if cfg!(windows) && bind.is_ipv6() && bind.ip().is_unspecified() {
+        listeners.push(TcpListener::bind(("0.0.0.0", address.port()))?);
+    }
+    for listener in &listeners {
+        listener.set_nonblocking(true)?;
+    }
     let running = Arc::new(AtomicBool::new(true));
     let active = Arc::new(Mutex::new(Vec::<IpAddr>::new()));
+    let openings = Arc::new(Openings::default());
+    let control_openings = openings.clone();
     let control_running = running.clone();
     let control_receiver = receiver.clone();
-    emit(
-        json!({"type": "ready", "address": listener.local_addr()?.to_string(), "fingerprint": fingerprint}),
-    );
+    emit(json!({"type": "ready", "address": address.to_string(), "fingerprint": fingerprint}));
     thread::spawn(move || {
         for line in io::stdin().lock().lines().map_while(Result::ok) {
             if let Ok(command) = serde_json::from_str::<Value>(&line) {
@@ -93,6 +100,15 @@ fn run() -> io::Result<()> {
                     Some("revoke") => control_receiver
                         .revoke(command["device"].as_str().unwrap_or_default())
                         .map(|()| json!({"type": "peers_changed"})),
+                    Some("open_result") => {
+                        if let (Some(id), Ok(status)) = (
+                            command["id"].as_str(),
+                            serde_json::from_value::<OpenResult>(command["status"].clone()),
+                        ) {
+                            control_openings.update(id, status);
+                        }
+                        continue;
+                    }
                     Some("stop") => break,
                     _ => continue,
                 };
@@ -103,41 +119,46 @@ fn run() -> io::Result<()> {
     });
 
     while running.load(Ordering::Relaxed) {
-        match listener.accept() {
-            Ok((socket, address)) => {
-                let ip = address.ip();
-                let mut peers = active.lock().unwrap();
-                if peers.len() >= MAX_CONNECTIONS
-                    || peers.iter().filter(|&&existing| existing == ip).count() >= 2
-                {
-                    continue;
+        let mut idle = true;
+        for listener in &listeners {
+            match listener.accept() {
+                Ok((socket, address)) => {
+                    idle = false;
+                    let ip = address.ip();
+                    let mut peers = active.lock().unwrap();
+                    if peers.len() >= MAX_CONNECTIONS
+                        || peers.iter().filter(|&&existing| existing == ip).count() >= 2
+                    {
+                        continue;
+                    }
+                    peers.push(ip);
+                    drop(peers);
+                    let active = active.clone();
+                    let receiver = receiver.clone();
+                    let tls = tls.clone();
+                    let openings = openings.clone();
+                    thread::spawn(move || {
+                        let _slot = Slot { active, ip };
+                        let _ = serve(socket, tls, &receiver, &openings);
+                    });
                 }
-                peers.push(ip);
-                drop(peers);
-                let active = active.clone();
-                let receiver = receiver.clone();
-                let tls = tls.clone();
-                thread::spawn(move || {
-                    let _slot = Slot { active, ip };
-                    let _ = serve(socket, tls, &receiver);
-                });
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
+                Err(error) => return Err(error),
             }
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                thread::sleep(Duration::from_millis(25))
-            }
-            Err(error) => return Err(error),
+        }
+        if idle {
+            thread::sleep(Duration::from_millis(25));
         }
     }
     Ok(())
 }
 
 fn lock(path: &Path) -> io::Result<std::fs::File> {
-    let file = OpenOptions::new()
+    let file = veyra_core::private_file()
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
-        .mode(0o600)
         .open(path)?;
     file.try_lock()
         .map_err(|error| io::Error::other(format!("receiver state is locked: {error}")))?;
@@ -158,7 +179,55 @@ impl Drop for Slot {
     }
 }
 
-fn serve(socket: TcpStream, tls: Arc<rustls::ServerConfig>, receiver: &Receiver) -> io::Result<()> {
+#[derive(Default)]
+struct Openings {
+    statuses: Mutex<VecDeque<(String, OpenResult)>>,
+    changed: Condvar,
+}
+
+impl Openings {
+    fn register(&self, id: &str) {
+        let mut entries = self.statuses.lock().unwrap();
+        if entries.len() >= 1024 {
+            entries.pop_front();
+        }
+        entries.push_back((id.to_owned(), OpenResult::Pending));
+    }
+
+    fn update(&self, id: &str, status: OpenResult) {
+        let mut entries = self.statuses.lock().unwrap();
+        if let Some((_, previous)) = entries.iter_mut().find(|(key, _)| key == id)
+            && *previous == OpenResult::Pending
+        {
+            *previous = status;
+            self.changed.notify_all();
+        }
+    }
+
+    fn query(&self, id: &str) -> OpenResult {
+        let status = |entries: &VecDeque<(String, OpenResult)>| {
+            entries
+                .iter()
+                .find(|(key, _)| key == id)
+                .map_or(OpenResult::Unknown, |(_, status)| *status)
+        };
+        let entries = self.statuses.lock().unwrap();
+        let (entries, _) = self
+            .changed
+            .wait_timeout_while(entries, Duration::from_secs(2), |entries| {
+                status(entries) == OpenResult::Pending
+            })
+            .unwrap();
+        status(&entries)
+    }
+}
+
+fn serve(
+    socket: TcpStream,
+    tls: Arc<rustls::ServerConfig>,
+    receiver: &Receiver,
+    openings: &Openings,
+) -> io::Result<()> {
     socket.set_nodelay(true)?;
     let deadline = Rc::new(Cell::new(Instant::now() + IO_TIMEOUT));
     let end = Instant::now() + Duration::from_secs(7200);
@@ -177,18 +246,27 @@ fn serve(socket: TcpStream, tls: Arc<rustls::ServerConfig>, receiver: &Receiver)
     };
     stream.advance();
     let progress_at = Cell::new(None::<Instant>);
-    let result = receiver.session(&mut stream, |event| {
-        let now = Instant::now();
-        if event["type"] != "progress"
-            || progress_at
-                .get()
-                .is_none_or(|last| now - last >= Duration::from_millis(100))
-            || event["offset"] == event["size"]
-        {
-            emit(event);
-            progress_at.set(Some(now));
-        }
-    });
+    let result = receiver.session_with_open_status(
+        &mut stream,
+        |event| {
+            if matches!(event["type"].as_str(), Some("url" | "file"))
+                && let Some(id) = event["id"].as_str()
+            {
+                openings.register(id);
+            }
+            let now = Instant::now();
+            if event["type"] != "progress"
+                || progress_at
+                    .get()
+                    .is_none_or(|last| now - last >= Duration::from_millis(100))
+                || event["offset"] == event["size"]
+            {
+                emit(event);
+                progress_at.set(Some(now));
+            }
+        },
+        Some(&|id| openings.query(id)),
+    );
     stream.tls.conn.send_close_notify();
     let _ = stream.tls.flush();
     result

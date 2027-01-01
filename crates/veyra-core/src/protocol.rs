@@ -18,6 +18,7 @@ pub enum Request {
     TransferComplete {},
     Cancel { id: String },
     Ping {},
+    OpenStatus { id: String },
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -36,15 +37,44 @@ pub enum Media {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "SCREAMING_SNAKE_CASE", deny_unknown_fields)]
 pub enum Response {
-    Hello { version: u8 },
-    Capabilities { chunk_max: usize, file_max: u64 },
-    PairResponse { device: String, token: String },
-    MediaAccept { offset: u64 },
-    TransferProgress { offset: u64 },
+    Hello {
+        version: u8,
+    },
+    Capabilities {
+        chunk_max: usize,
+        file_max: u64,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        open_status: bool,
+    },
+    PairResponse {
+        device: String,
+        token: String,
+    },
+    MediaAccept {
+        offset: u64,
+    },
+    TransferProgress {
+        offset: u64,
+    },
     TransferComplete {},
     Cancel {},
     Pong {},
-    Error { code: String },
+    OpenResult {
+        status: OpenResult,
+    },
+    Error {
+        code: String,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum OpenResult {
+    Pending,
+    Accepted,
+    Skipped,
+    Failed,
+    Unknown,
 }
 
 pub fn read_frame<T: serde::de::DeserializeOwned>(input: &mut impl Read) -> io::Result<T> {
@@ -97,7 +127,7 @@ pub fn safe_name(name: &str) -> bool {
         && name.len() <= 140
         && !name.starts_with('.')
         && !name.ends_with(['.', ' '])
-        && !name.contains(['/', '\\', ':'])
+        && !name.contains(['/', '\\', ':', '<', '>', '"', '|', '?', '*'])
         && !name.chars().any(|c| {
             c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
         })

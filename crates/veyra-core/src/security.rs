@@ -2,14 +2,12 @@ use ring::{
     digest,
     rand::{SecureRandom, SystemRandom},
 };
-use rustls::pki_types::{CertificateDer, PrivateKeyDer};
-use std::{
-    fs, io,
-    os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt},
-    path::Path,
-    process::{Command, Stdio},
-    sync::Arc,
-};
+use rustls::pki_types::CertificateDer;
+#[cfg(unix)]
+use rustls::pki_types::PrivateKeyDer;
+#[cfg(unix)]
+use std::fs;
+use std::{io, path::Path, sync::Arc};
 
 pub fn hex(bytes: &[u8]) -> String {
     const ALPHABET: &[u8] = b"0123456789abcdef";
@@ -33,7 +31,9 @@ pub fn sha256(bytes: &[u8]) -> String {
     hex(digest::digest(&digest::SHA256, bytes).as_ref())
 }
 
+#[cfg(unix)]
 pub fn private_dir(path: &Path) -> io::Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
     fs::DirBuilder::new()
         .mode(0o700)
         .recursive(true)
@@ -51,7 +51,12 @@ pub fn private_dir(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-pub fn identity(state: &Path) -> io::Result<(Arc<rustls::ServerConfig>, String)> {
+#[cfg(unix)]
+fn load_identity(state: &Path) -> io::Result<(Vec<u8>, PrivateKeyDer<'static>)> {
+    use std::{
+        os::unix::fs::PermissionsExt,
+        process::{Command, Stdio},
+    };
     let identity = state.join("identity");
     if !identity.exists() {
         let temp = state.join(format!("identity-{}", random_hex::<16>()?));
@@ -113,9 +118,19 @@ pub fn identity(state: &Path) -> io::Result<(Arc<rustls::ServerConfig>, String)>
         ));
     }
     let cert = fs::read(identity.join("cert.der"))?;
-    let fingerprint = sha256(&cert);
     use rustls::pki_types::pem::PemObject;
     let key = PrivateKeyDer::from_pem_file(key_path).map_err(io::Error::other)?;
+    Ok((cert, key))
+}
+
+#[cfg(windows)]
+use crate::windows::load_identity;
+#[cfg(windows)]
+pub use crate::windows::private_dir;
+
+pub fn identity(state: &Path) -> io::Result<(Arc<rustls::ServerConfig>, String)> {
+    let (cert, key) = load_identity(state)?;
+    let fingerprint = sha256(&cert);
     let config = rustls::ServerConfig::builder_with_provider(Arc::new(
         rustls::crypto::ring::default_provider(),
     ))
