@@ -2,6 +2,7 @@
 import base64
 import ctypes as ct
 from ctypes import wintypes as wt
+from hashlib import sha256
 import ipaddress
 import json
 import os
@@ -60,7 +61,8 @@ class Session:
             raise ct.WinError(ct.get_last_error())
         self.show = kernel.CreateEventW(None, False, False, r"Local\org.veyraapp.show")
         self.stop = kernel.CreateEventW(None, False, False, r"Local\org.veyraapp.stop")
-        if not self.show or not self.stop:
+        self.closed = kernel.CreateEventW(None, True, False, r"Local\org.veyraapp.closed")
+        if not self.show or not self.stop or not self.closed:
             error = ct.get_last_error()
             self.close()
             raise ct.WinError(error)
@@ -68,6 +70,8 @@ class Session:
     def signal(self, action):
         if not self.primary:
             kernel.SetEvent(self.stop if action == "stop" else self.show)
+            if action == "stop":
+                kernel.WaitForSingleObject(self.closed, 5000)
 
     def poll(self):
         if kernel.WaitForSingleObject(self.stop, 0) == 0:
@@ -77,7 +81,9 @@ class Session:
         return None
 
     def close(self):
-        for handle in (self.show, self.stop, self.mutex):
+        if self.primary and self.closed:
+            kernel.SetEvent(self.closed)
+        for handle in (self.show, self.stop, self.closed, self.mutex):
             if handle:
                 kernel.CloseHandle(handle)
 
@@ -108,9 +114,10 @@ def firewall(enable):
     # literal and bind the rules to both the expected executable and LAN scope.
     if not BIN:
         raise OSError("Use the packaged application to configure Windows Firewall.")
+    rule_id = RULE + "-" + sha256(os.path.normcase(str(BIN)).encode()).hexdigest()[:12]
     script = f"""
 $ErrorActionPreference = 'Stop'
-$names = @('{RULE}-TCP', '{RULE}-mDNS')
+$names = @('{rule_id}-TCP', '{rule_id}-mDNS')
 $program = '{str(BIN).replace("'", "''")}'
 if ({'$true' if enable else '$false'}) {{
     foreach ($name in $names) {{
@@ -140,7 +147,7 @@ class Tray:
         self.events = queue.SimpleQueue()
         self.status = status
         self.icon = pystray.Icon(APP, Image.open(icon).copy(), APP, pystray.Menu(
-            pystray.MenuItem(lambda _: self.status(), None, enabled=False),
+            pystray.MenuItem(lambda _: self.status(), lambda *_: None, enabled=False),
             *(pystray.MenuItem(text, lambda _, __, action=action: self.events.put(action),
                                default=action == "show") for text, action in actions),
         ))

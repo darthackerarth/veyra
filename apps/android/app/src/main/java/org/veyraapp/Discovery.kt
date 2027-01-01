@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 
@@ -19,7 +20,7 @@ internal class Discovery(
     private val wifi = context.applicationContext.getSystemService(WifiManager::class.java)
     private var multicast: WifiManager.MulticastLock? = null
     private val main = Handler(Looper.getMainLooper())
-    private data class Candidate(val info: NsdServiceInfo, var endpoint: Endpoint? = null, var attempted: Boolean = false)
+    private data class Candidate(val info: NsdServiceInfo, var endpoints: List<Endpoint> = emptyList(), var attempted: Boolean = false)
     private val entries = linkedMapOf<String, Candidate>()
     private var resolving = false
     private var active: NsdManager.DiscoveryListener? = null
@@ -86,7 +87,7 @@ internal class Discovery(
         multicast = null
     }
 
-    private fun render() = update(entries.mapNotNull { (name, entry) -> entry.endpoint?.let { Found(name, it) } })
+    private fun render() = update(entries.flatMap { (name, entry) -> entry.endpoints.map { Found(name, it) } })
 
     private fun resolve() {
         if (resolving || active == null) return
@@ -94,17 +95,21 @@ internal class Discovery(
         candidate.attempted = true
         resolving = true
         val listener = object : NsdManager.ResolveListener {
-            override fun onResolveFailed(service: NsdServiceInfo, errorCode: Int) = finish(null)
+            override fun onResolveFailed(service: NsdServiceInfo, errorCode: Int) = finish(emptyList())
             override fun onServiceResolved(service: NsdServiceInfo) {
-                val host = service.host?.hostAddress
                 val version = service.attributes["v"]?.toString(Charsets.UTF_8)
-                finish(if (host != null && service.port in 1..65535 && version == "1") Endpoint(host, service.port) else null)
+                if (service.port !in 1..65535 || version != "1") {
+                    finish(emptyList())
+                    return
+                }
+                val hosts = if (Build.VERSION.SDK_INT >= 34) service.hostAddresses else listOfNotNull(service.host)
+                finish(hosts.take(4).mapNotNull { it.hostAddress?.let { host -> Endpoint(host, service.port) } })
             }
-            private fun finish(endpoint: Endpoint?) {
+            private fun finish(endpoints: List<Endpoint>) {
                 main.post {
                     resolving = false
                     if (entries[candidate.info.serviceName] === candidate) {
-                        candidate.endpoint = endpoint
+                        candidate.endpoints = endpoints
                         render()
                     }
                     resolve()

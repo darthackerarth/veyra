@@ -1,4 +1,4 @@
-use ring::{
+use aws_lc_rs::{
     digest,
     rand::{SecureRandom, SystemRandom},
 };
@@ -132,7 +132,7 @@ pub fn identity(state: &Path) -> io::Result<(Arc<rustls::ServerConfig>, String)>
     let (cert, key) = load_identity(state)?;
     let fingerprint = sha256(&cert);
     let config = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
+        rustls::crypto::aws_lc_rs::default_provider(),
     ))
     .with_protocol_versions(&[&rustls::version::TLS13])
     .map_err(io::Error::other)?

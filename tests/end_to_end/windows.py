@@ -28,7 +28,7 @@ def main(installer):
     with tempfile.TemporaryDirectory(prefix="veyra-windows-test-") as folder:
         root = Path(folder)
         installed = root / "program"
-        env = dict(os.environ, LOCALAPPDATA=str(root), USERPROFILE=str(root))
+        env = dict(os.environ, LOCALAPPDATA=str(root))
         subprocess.run([installer, "/S", f"/D={installed}"], check=True, timeout=120)
         app = installed / "Veyra.exe"
         daemon = installed / "veyra-daemon.exe"
@@ -83,15 +83,19 @@ def main(installer):
 
                 permissions = dict(device=paired["device"], token=paired["token"])
                 ident = "a" * 32
+                started = time.monotonic()
                 with connect(port, fingerprint) as channel:
                     assert frame(channel, "AUTH_RESPONSE", **permissions)["open_status"] is True
                     assert frame(channel, "MEDIA_OFFER", id=ident, media={
                         "kind": "url", "url": "http://127.0.0.1:9/veyra-windows-test",
                     })["type"] == "TRANSFER_COMPLETE"
+                delivered = time.monotonic()
                 with connect(port, fingerprint) as channel:
                     frame(channel, "AUTH_RESPONSE", **permissions)
                     result = frame(channel, "OPEN_STATUS", id=ident)
                     assert result == {"type": "OPEN_RESULT", "status": "accepted"}, result
+                print(f"Windows loopback URL delivery {(delivered - started) * 1000:.0f} ms, "
+                      f"opening query confirmed {(time.monotonic() - started) * 1000:.0f} ms after connect")
                 print("PASS: installed EXE, persistent pinned identity, opening in the interactive session")
             finally:
                 if desktop.poll() is None:

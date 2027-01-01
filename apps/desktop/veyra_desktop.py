@@ -439,6 +439,10 @@ class Desktop:
         if not WINDOWS:
             return self.launch(["xdg-open", target])
         try:
+            if target.startswith("\\\\?\\UNC\\"):
+                target = "\\\\" + target[8:]
+            elif target.startswith("\\\\?\\"):
+                target = target[4:]
             os.startfile(target, "open")
             return True
         except OSError:

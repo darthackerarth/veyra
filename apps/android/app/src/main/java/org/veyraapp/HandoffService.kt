@@ -17,6 +17,7 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.LinkProperties
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
@@ -66,6 +67,7 @@ class HandoffService : Service() {
     private val networkChanged = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = networkChanged()
         override fun onLost(network: Network) = networkChanged()
+        override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) = networkChanged()
     }
     private val rediscover = Runnable {
         discovery.stop()
@@ -89,9 +91,11 @@ class HandoffService : Service() {
             startForeground(NOTIFICATION, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
             started = true
             discovery = Discovery(this, {
-                found = it
-                main.removeCallbacks(probe)
-                main.postDelayed(probe, 350)
+                if (!disposed) {
+                    found = it
+                    main.removeCallbacks(probe)
+                    main.postDelayed(probe, 350)
+                }
             }) { found = emptyList() }
             connectivity.registerNetworkCallback(NetworkRequest.Builder()
                 .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
@@ -151,6 +155,14 @@ class HandoffService : Service() {
         resumeRequested = false
         monitoring.execute {
             val trusted = runCatching { storage.load() }.getOrDefault(emptyList())
+            if (!shouldResume) trusted.take(4).forEach { peer ->
+                runCatching {
+                    connect(peer, records, Attempt(), 650).use {
+                        it.authenticate(peer)
+                        it.send("PING").expect("PONG")
+                    }
+                }
+            }
             main.post {
                 if (disposed) return@post
                 refreshInProgress = false
@@ -159,14 +171,6 @@ class HandoffService : Service() {
                     else notificationResult(R.string.quick_failed)
                 }
                 if (resumeRequested) refreshTargets()
-            }
-            trusted.take(4).forEach { peer ->
-                runCatching {
-                    connect(peer, records, Attempt(), 650).use {
-                        it.authenticate(peer)
-                        it.send("PING").expect("PONG")
-                    }
-                }
             }
         }
     }
@@ -387,7 +391,12 @@ class HandoffService : Service() {
             return
         }
         val title = when (state) {
-            GestureState.ARMED -> getString(R.string.quick_armed, armedTargets.joinToString(" · ", transform = ::label))
+            GestureState.ARMED -> {
+                val target = armedTargets.joinToString(" · ", transform = ::label).take(85)
+                val instructions = getString(R.string.quick_armed, target)
+                val source = media?.owner?.take(60)
+                if (source == null) instructions else "$instructions\n$source"
+            }
             GestureState.DOUBLE_TAP_DETECTED, GestureState.MEDIA_RESOLVING -> getString(R.string.quick_resolving)
             GestureState.TRANSFERRING -> getString(R.string.sending)
             GestureState.DELIVERED -> getString(R.string.quick_delivered)

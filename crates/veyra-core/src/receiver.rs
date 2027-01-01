@@ -2,7 +2,7 @@ use crate::{
     protocol::{self, CHUNK_MAX, Media, OpenResult, Request, Response, VERSION},
     security,
 };
-use ring::digest;
+use aws_lc_rs::digest;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{

@@ -32,8 +32,9 @@ internal enum class Direction(val mapping: String) {
 }
 
 internal sealed interface ResolvedMedia {
-    data class Link(val url: String) : ResolvedMedia
-    data class File(val uri: Uri) : ResolvedMedia
+    val owner: String?
+    data class Link(val url: String, override val owner: String? = null) : ResolvedMedia
+    data class File(val uri: Uri, override val owner: String? = null) : ResolvedMedia
 }
 
 internal class GlobalGestureEngine(private val changed: (GestureState) -> Unit) {
@@ -99,7 +100,7 @@ internal class SessionMediaResolver(private val context: Context) {
             ) == PackageManager.PERMISSION_GRANTED &&
             context.contentResolver.getType(uri)?.startsWith("video/") == true
         ) {
-            return ResolvedMedia.File(uri)
+            return ResolvedMedia.File(uri, session.packageName)
         }
         val web = validatedWebUrl(value) ?: return null
         val playback = session.playbackState
@@ -110,7 +111,7 @@ internal class SessionMediaResolver(private val context: Context) {
                 ((it.position + elapsed * it.playbackSpeed.toDouble()) / 1000).toLong().coerceAtLeast(0)
             }
         }
-        return ResolvedMedia.Link(withYouTubeTimestamp(web, seconds))
+        return ResolvedMedia.Link(withYouTubeTimestamp(web, seconds), session.packageName)
     }
 
     private fun withYouTubeTimestamp(url: URI, seconds: Long?): String {
