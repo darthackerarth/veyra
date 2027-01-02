@@ -1,4 +1,5 @@
 """Install the Android artifact and verify the opt-in service survives HOME."""
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -21,6 +22,11 @@ def main(apk):
     for _ in range(14):
         adb("shell", "uiautomator", "dump", "/sdcard/veyra-test.xml")
         xml = ElementTree.fromstring(adb("shell", "cat", "/sdcard/veyra-test.xml"))
+        if "--screenshot" in sys.argv and not Path("android-15.png").exists() and xml.find(f".//node[@package='{PACKAGE}']") is not None:
+            # Capture only the fresh CI emulator, before pairing or displaying any invitation.
+            png = subprocess.check_output(["adb", "exec-out", "screencap", "-p"], timeout=20)
+            assert png.startswith(b"\x89PNG\r\n\x1a\n")
+            Path("android-15.png").write_bytes(png)
         service = xml.find(".//node[@text='Keep Veyra ready in the background']")
         if service is not None:
             x1, y1, x2, y2 = map(int, re.findall(r"\d+", service.attrib["bounds"]))

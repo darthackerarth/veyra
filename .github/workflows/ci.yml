@@ -31,6 +31,7 @@ jobs:
       - run: python3 scripts/check-secrets.py
       - run: python3 -m py_compile apps/desktop/veyra_desktop.py tests/end_to_end/desktop.py tests/end_to_end/lan.py
       - run: scripts/package-linux.sh
+      - run: cat dist/*.deb.sha256
       - run: python3 tests/end_to_end/lan.py target/release/veyra-daemon --benchmark
       - run: xvfb-run -a python3 tests/end_to_end/desktop.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -58,6 +59,7 @@ jobs:
       - run: python -m pip install -r packaging/windows/requirements.txt pyinstaller==6.18.0
       - run: choco install nsis wixtoolset --yes --no-progress
       - run: ./scripts/package-windows.ps1
+      - run: Get-Content dist/veyra-windows.SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: veyra-windows-x64
@@ -107,6 +109,7 @@ jobs:
       - name: Install Android SDK packages
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0"'
       - run: scripts/build-android.sh
+      - run: cat dist/veyra-android.SHA256SUMS
       - name: Test Android retry policy on the JVM
         run: |
           libs="$RUNNER_TEMP/gradle-8.13/lib"
@@ -176,7 +179,12 @@ jobs:
           test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard
-          python3 tests/end_to_end/android_emulator.py dist/*-debug.apk
+          python3 tests/end_to_end/android_emulator.py dist/*-debug.apk --screenshot
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: veyra-android-emulator
+          path: android-15.png
+          if-no-files-found: error
 
   alpha:
     needs: [linux, android, android-audit, android-emulator, windows, audit]
