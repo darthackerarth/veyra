@@ -18,11 +18,13 @@ def main(apk):
     adb("shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS")
     started = adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
     assert "Status: ok" in started, started
-    width, height = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
-    for step in range(24):
+
+    for step in range(12):
         adb("shell", "uiautomator", "dump", "/sdcard/veyra-test.xml")
         xml = ElementTree.fromstring(adb("shell", "cat", "/sdcard/veyra-test.xml"))
-        if xml.find(f".//node[@package='{PACKAGE}']") is None:
+        packages = sorted({node.get("package", "") for node in xml.iter("node")})
+        print("Foreground packages", packages, flush=True)
+        if PACKAGE not in packages:
             if step % 3 == 2:
                 adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
             time.sleep(.5)
@@ -32,13 +34,14 @@ def main(apk):
             png = subprocess.check_output(["adb", "exec-out", "screencap", "-p"], timeout=20)
             assert png.startswith(b"\x89PNG\r\n\x1a\n")
             Path("android-15.png").write_bytes(png)
-        service = xml.find(".//node[@text='Keep Veyra ready in the background']")
+        service = xml.find(f".//node[@resource-id='{PACKAGE}:id/quick_service_switch']")
         if service is not None:
             x1, y1, x2, y2 = map(int, re.findall(r"\d+", service.attrib["bounds"]))
             adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
             break
-        adb("shell", "input", "swipe", str(width // 2), str(height * 4 // 5),
-            str(width // 2), str(height * 3 // 5), "650")
+        # A tall test viewport avoids sending gestures to the in-app swipe pad.
+        adb("shell", "wm", "size", "1080x6000")
+        time.sleep(1)
     else:
         raise RuntimeError("Quick handoff setting was not visible")
     adb("shell", "input", "keyevent", "KEYCODE_HOME")
@@ -52,4 +55,7 @@ def main(apk):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    try:
+        main(sys.argv[1])
+    finally:
+        adb("shell", "wm", "size", "reset")

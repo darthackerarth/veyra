@@ -245,6 +245,7 @@ class MainActivity : Activity() {
 
     private fun toggle(parent: LinearLayout, id: Int, key: String, changed: (Boolean) -> Unit) {
         parent.addView(Switch(this).apply {
+            if (key == HandoffService.ENABLED) this.id = R.id.quick_service_switch
             setText(id)
             isChecked = preferences.getBoolean(key, false)
             setOnCheckedChangeListener { _, enabled ->
