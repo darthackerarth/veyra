@@ -53,6 +53,25 @@ def connect(port, fingerprint, *, delay_hello=False):
         raise
 
 
+def benchmark_urls(port, fingerprint, auth):
+    samples = []
+    for n in range(100):
+        start = time.perf_counter_ns()
+        with connect(port, fingerprint) as channel:
+            auth(channel)
+            ready = time.perf_counter_ns()
+            receipt = frame(channel, "MEDIA_OFFER", id=f"{n+1:032x}", media={
+                "kind": "url", "url": "https://example.com/benchmark"
+            })
+            end = time.perf_counter_ns()
+            assert receipt["type"] == "TRANSFER_COMPLETE"
+            samples.append((end - start, end - ready))
+    for label, series in zip(("fresh TLS", "authenticated"), zip(*samples)):
+        ordered = sorted(series)
+        values = " ".join(f"p{q}={ordered[q-1] / 1e6:.2f}ms" for q in (50, 95, 99))
+        print(f"URL loopback {label} to receipt (n=100): {values}")
+
+
 def exercise(core, mib, benchmark):
     try:
         with socket.socket():
@@ -149,6 +168,7 @@ def exercise(core, mib, benchmark):
                 elapsed = time.monotonic() - started
                 print("PASS: loopback pairing, TLS 1.3, URL, opening receipts and resumed verified file")
                 if benchmark:
+                    benchmark_urls(port, fingerprint, auth)
                     print(f"{mib} MiB in {elapsed:.3f}s ({mib / elapsed:.2f} MiB/s, loopback including verification)")
             finally:
                 if proc.poll() is None:
