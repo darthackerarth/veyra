@@ -1,16 +1,31 @@
-"""Construct the real pystray menu without creating a notification icon."""
+"""Exercise the Win32 tray window and messages before freezing the desktop."""
 from pathlib import Path
-from queue import SimpleQueue
 import sys
+import tkinter as tk
+from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "apps/desktop"))
-from windows_platform import tray_menu
+import win32con as wc
+import win32gui as gui
 
-events = SimpleQueue()
+root = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(root / "apps/desktop"))
+from windows_platform import Tray
+
+app = tk.Tk()
+app.withdraw()
 commands = ["show", "pause", "settings", "stop"]
-menu = tray_menu([(cmd.title(), cmd) for cmd in commands], lambda: "Ready", events)
-assert menu.items[0].text == "Ready" and not menu.items[0].enabled
-for item in menu.items[1:]:
-    item(None)
-assert [events.get_nowait() for _ in commands] == commands
-assert events.empty()
+tray = Tray(root / "assets/veyra.ico", [(cmd.title(), cmd) for cmd in commands], lambda: "Ready")
+try:
+    tray.update()
+    gui.PostMessage(tray.hwnd, tray.callback, 1, wc.WM_LBUTTONUP)
+    app.update()
+    assert tray.events.get_nowait() == "show"
+    with patch.object(gui, "TrackPopupMenu", side_effect=[1, 2, 3, 4, 0]), \
+            patch.object(gui, "SetForegroundWindow"):
+        for _ in range(5):
+            gui.SendMessage(tray.hwnd, tray.callback, 1, wc.WM_RBUTTONUP)
+    assert [tray.events.get_nowait() for _ in commands] == commands
+    assert tray.events.empty()
+finally:
+    tray.close()
+    app.destroy()

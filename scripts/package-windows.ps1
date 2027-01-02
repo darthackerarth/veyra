@@ -15,7 +15,7 @@ try {
     $icon = Join-Path $root 'assets/veyra.ico'
     $freeze = @('--noconfirm', '--clean', '--windowed', '--onedir', '--name', 'Veyra',
         '--paths', 'apps/desktop', '--icon', $icon, '--add-data', "${icon}:assets",
-        '--hidden-import', 'pystray._win32', '--collect-submodules', 'zeroconf', '--distpath', $working,
+        '--hidden-import', 'win32timezone', '--collect-submodules', 'zeroconf', '--distpath', $working,
         '--workpath', (Join-Path $working 'build'), '--specpath', $working, 'apps/desktop/veyra_desktop.py')
     python -m PyInstaller @freeze
     Copy-Item "target/$target/release/veyra-daemon.exe", LICENSE $payload

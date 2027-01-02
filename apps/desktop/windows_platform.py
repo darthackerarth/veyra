@@ -15,8 +15,8 @@ import sys
 import threading
 import winreg
 
-from PIL import Image
-import pystray
+import win32con as wc
+import win32gui as gui
 from zeroconf import IPVersion, ServiceInfo, Zeroconf
 
 APP = "Veyra"
@@ -142,37 +142,78 @@ if ({'$true' if enable else '$false'}) {{
         raise OSError("Windows Firewall request was cancelled or could not start.")
 
 
-def tray_menu(actions, status, events):
-    def handler(action):
-        def dispatch(icon, item):
-            events.put(action)
-        return dispatch
-
-    return pystray.Menu(
-        pystray.MenuItem(lambda _: status(), lambda: None, enabled=False),
-        *(pystray.MenuItem(text, handler(action), default=action == "show")
-          for text, action in actions),
-    )
-
-
 class Tray:
+    """Hidden top-level window on Tk's Win32 message loop."""
+    callback = wc.WM_APP + 35
+
     def __init__(self, icon, actions, status):
         self.events = queue.SimpleQueue()
         self.status = status
-        self.icon = pystray.Icon(APP, Image.open(icon).copy(), APP,
-                                 tray_menu(actions, status, self.events))
-        self.icon.run_detached()
+        self.actions = actions
+        self.instance = gui.GetModuleHandle(None)
+        self.name = "Veyra.Tray"
+        self.restart = gui.RegisterWindowMessage("TaskbarCreated")
+        window = gui.WNDCLASS()
+        window.hInstance = self.instance
+        window.lpszClassName = self.name
+        window.lpfnWndProc = {self.callback: self._click, self.restart: self._restore}
+        gui.RegisterClass(window)
+        self.hwnd = gui.CreateWindow(self.name, "", 0, 0, 0, 0, 0, 0, 0, self.instance, None)
+        self.icon = gui.LoadImage(0, str(icon), wc.IMAGE_ICON, 0, 0,
+                                  wc.LR_LOADFROMFILE | wc.LR_DEFAULTSIZE)
+        self._restore()
+
+    def _restore(self, *args):
+        flags = gui.NIF_ICON | gui.NIF_MESSAGE | gui.NIF_TIP
+        try:
+            gui.Shell_NotifyIcon(gui.NIM_ADD, (self.hwnd, 1, flags, self.callback,
+                                              self.icon, self.status()[:120]))
+        except gui.error:
+            # Explorer may not be running yet at login. TaskbarCreated retries.
+            pass
+        return 0
+
+    def _click(self, hwnd, message, ident, event):
+        if event == wc.WM_LBUTTONUP:
+            self.events.put("show")
+        elif event == wc.WM_RBUTTONUP:
+            menu = gui.CreatePopupMenu()
+            try:
+                gui.AppendMenu(menu, wc.MF_GRAYED, 0, self.status())
+                for index, (text, _) in enumerate(self.actions, 1):
+                    gui.AppendMenu(menu, wc.MF_STRING, index, text)
+                x, y = gui.GetCursorPos()
+                gui.SetForegroundWindow(hwnd)
+                choice = gui.TrackPopupMenu(menu, wc.TPM_RETURNCMD | wc.TPM_RIGHTBUTTON,
+                                            x, y, 0, hwnd, None)
+                if 1 <= choice <= len(self.actions):
+                    self.events.put(self.actions[choice - 1][1])
+                gui.PostMessage(hwnd, wc.WM_NULL, 0, 0)
+            finally:
+                gui.DestroyMenu(menu)
+        return 0
 
     def notify(self, message):
-        if self.icon.visible:
-            self.icon.notify(message, APP)
+        try:
+            gui.Shell_NotifyIcon(gui.NIM_MODIFY, (self.hwnd, 1, gui.NIF_INFO, 0, 0, "",
+                                                  message[:240], 4000, APP, gui.NIIF_INFO))
+        except gui.error:
+            pass
 
     def update(self):
-        self.icon.title = self.status()[:120]
-        self.icon.update_menu()
+        try:
+            gui.Shell_NotifyIcon(gui.NIM_MODIFY, (self.hwnd, 1, gui.NIF_TIP, 0, 0, self.status()[:120]))
+        except gui.error:
+            self._restore()
 
     def close(self):
-        self.icon.stop()
+        try:
+            gui.Shell_NotifyIcon(gui.NIM_DELETE, (self.hwnd, 1))
+        except gui.error:
+            pass
+        gui.DestroyWindow(self.hwnd)
+        gui.DestroyIcon(self.icon)
+        gui.UnregisterClass(self.name, self.instance)
 
 
 def physical_addresses():
