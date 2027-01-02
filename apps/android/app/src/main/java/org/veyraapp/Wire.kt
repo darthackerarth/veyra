@@ -58,7 +58,6 @@ internal data class Endpoint(val host: String, val port: Int) {
 }
 
 internal data class Peer(val id: String, val token: String, val pin: String, val address: Endpoint)
-internal class WireFailure(val code: String) : IOException(code)
 
 internal class Attempt {
     @Volatile var cancelled = false

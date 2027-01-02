@@ -107,6 +107,13 @@ jobs:
       - name: Install Android SDK packages
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0"'
       - run: scripts/build-android.sh
+      - name: Test Android retry policy on the JVM
+        run: |
+          libs="$RUNNER_TEMP/gradle-8.13/lib"
+          java -cp "$libs/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect \
+            -classpath "$(echo "$libs"/kotlin-stdlib-[0-9]*.jar)" -d "$RUNNER_TEMP/retry" \
+            apps/android/app/src/main/java/org/veyraapp/Retry.kt tests/RetryTest.kt
+          java -cp "$RUNNER_TEMP/retry:$libs/*" org.veyraapp.RetryTestKt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: veyra-android

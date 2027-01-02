@@ -52,7 +52,7 @@ class HandoffService : Service() {
     private val expiry = Runnable { if (engine.state == GestureState.ARMED) engine.advance(GestureState.CANCELLED) }
     private val probe = Runnable { refreshTargets() }
     private lateinit var discovery: Discovery
-    private var found = emptyList<Found>()
+    @Volatile private var found = emptyList<Found>()
     private var armedTargets = emptyList<Peer>()
     private var singleTrusted = false
     private var media: ResolvedMedia? = null
@@ -309,7 +309,6 @@ class HandoffService : Service() {
     private fun transfer(peer: Peer, content: ResolvedMedia?, pending: Pending? = null) {
         engine.advance(GestureState.TARGET_SELECTED)
         engine.advance(GestureState.TRANSFERRING)
-        val records = found
         val attempt = Attempt()
         active = attempt
         worker.execute {
@@ -322,25 +321,19 @@ class HandoffService : Service() {
                 }
                 val id = entry?.id ?: newId()
                 val offer: () -> Boolean = {
-                    connect(peer, records, attempt).use { wire ->
+                    connect(peer, found, attempt).use { wire ->
                         val caps = wire.authenticate(peer)
                         if (entry != null) wire.sendFile(entry, attempt, caps) { _, _ -> }
                         else wire.sendUrl(id, (content as ResolvedMedia.Link).url)
                         caps.optBoolean("open_status")
                     }
                 }
-                val supportsStatus = try {
-                    offer()
-                } catch (failure: IOException) {
-                    if (failure is WireFailure || failure is javax.net.ssl.SSLException) throw failure
-                    attempt.check()
-                    offer()
-                }
+                val supportsStatus = retryTransport(attempt::check, send = offer)
                 delivered = true
                 main.post { if (!disposed) engine.advance(GestureState.DELIVERED) }
                 entry?.let { runCatching { staging.clear(it) } }
                 if (supportsStatus) opened = runCatching {
-                    connect(peer, records, attempt).use { wire ->
+                    connect(peer, found, attempt).use { wire ->
                         wire.authenticate(peer)
                         wire.openingStatus(id) == "accepted"
                     }
