@@ -19,3 +19,14 @@ O agente Tk da sessão do usuário controla o processo Rust por pipes. A identid
 1. Leia AGENTS.md, confira git status, git branch -avv e gh pr checks 1. Compare o último commit de código com as execuções antes de repetir builds. Consulte [relatório](docs/TEST_REPORT.md) e [matriz](docs/COMPATIBILITY.md).
 2. Siga a [aceitação física](docs/ACCEPTANCE_03.md) em rede privada. Registre versões, hashes e latências sem incluir convites, tokens ou URLs pessoais. Verifique especialmente mudança DHCP durante envio, reconexão após suspensão, revogação e recusa de abertura sem autorização.
 3. Meça bateria e memória, valide os instaladores numa máquina limpa e documente compatibilidade por aplicativo. Mantenha Bluetooth suspenso e a publicação bloqueada até a revisão física.
+
+## Estabilização da distribuição
+
+- `7808d7f` corrigiu a assinatura que impedia a criação do menu. A auditoria posterior encontrou alertas no Pillow e no zeroconf. Pillow 13.0.0 ainda reportava CVE-2026-137940 sem versão corrigida na consulta.
+- `7a43caa` substituiu pystray, Pillow e six por pywin32 312 com Shell_NotifyIcon, mantendo o ICO e os comandos. Zeroconf passou a 0.154.1. A lista de dependências de execução do desktop passou no pip-audit.
+- `8d82603` separou o perfil do navegador da limpeza do teste. O [job Windows](https://github.com/darthackerarth/veyra/actions/runs/53243442686/job/164883817896) passou no Windows Server 2025. O emulador da mesma execução falhou ao procurar o switch por texto.
+- `41be14a` adicionou um ID ao switch. A CI captura a primeira tela no emulador limpo antes de ampliar a área útil para localizar o controle. Nenhuma captura é feita pelo APK.
+
+## Resultado consolidado
+
+[CI 53244116915](https://github.com/darthackerarth/veyra/actions/runs/53244116915) aprovada em `41be14a` nos seis jobs de verificação. A publicação ficou bloqueada conforme previsto. O relatório registra [hashes e tempos](docs/TEST_REPORT.md#verified-build-41be14a). Os artefatos da CI expiram. Não foram validados Windows 11 físico, celular físico, Wi-Fi para Ethernet, DHCP, consumo ou reprodução por aplicativo. O próximo marco é a aceitação física, sem alterar a identidade visual.

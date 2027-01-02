@@ -2,6 +2,8 @@
 
 ## 0.3.0-alpha
 
+- Use the native Windows notification area and update zeroconf to 0.154.1. Remove Pillow and pystray from the desktop runtime.
+
 - Restore blocking I/O on accepted Windows sockets before the timed TLS handshake.
 - Recheck Android discovery results during bounded retries with exponential backoff and jitter.
 - Measure loopback URL receipt percentiles before and after connection setup.
