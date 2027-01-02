@@ -142,15 +142,25 @@ if ({'$true' if enable else '$false'}) {{
         raise OSError("Windows Firewall request was cancelled or could not start.")
 
 
+def tray_menu(actions, status, events):
+    def handler(action):
+        def dispatch(icon, item):
+            events.put(action)
+        return dispatch
+
+    return pystray.Menu(
+        pystray.MenuItem(lambda _: status(), lambda: None, enabled=False),
+        *(pystray.MenuItem(text, handler(action), default=action == "show")
+          for text, action in actions),
+    )
+
+
 class Tray:
     def __init__(self, icon, actions, status):
         self.events = queue.SimpleQueue()
         self.status = status
-        self.icon = pystray.Icon(APP, Image.open(icon).copy(), APP, pystray.Menu(
-            pystray.MenuItem(lambda _: self.status(), lambda *_: None, enabled=False),
-            *(pystray.MenuItem(text, lambda _, __, action=action: self.events.put(action),
-                               default=action == "show") for text, action in actions),
-        ))
+        self.icon = pystray.Icon(APP, Image.open(icon).copy(), APP,
+                                 tray_menu(actions, status, self.events))
         self.icon.run_detached()
 
     def notify(self, message):
