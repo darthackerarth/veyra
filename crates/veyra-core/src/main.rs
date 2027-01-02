@@ -239,6 +239,8 @@ fn serve(
     receiver: &Receiver,
     openings: &Openings,
 ) -> io::Result<()> {
+    // Winsock inherits nonblocking mode from the listener. TLS uses timed blocking I/O.
+    socket.set_nonblocking(false)?;
     socket.set_nodelay(true)?;
     let deadline = Rc::new(Cell::new(Instant::now() + IO_TIMEOUT));
     let end = Instant::now() + Duration::from_secs(7200);

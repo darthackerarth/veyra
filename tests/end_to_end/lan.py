@@ -32,12 +32,15 @@ def read(channel, size):
     return bytes(buffer)
 
 
-def connect(port, fingerprint):
+def connect(port, fingerprint, *, delay_hello=False):
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
     context.minimum_version = context.maximum_version = ssl.TLSVersion.TLSv1_3
     raw = socket.create_connection(("127.0.0.1", port), timeout=20)
+    if delay_hello:
+        # Let accept finish before ClientHello to exercise Windows socket inheritance.
+        time.sleep(0.15)
     channel = context.wrap_socket(raw, server_hostname="localhost")
     try:
         if hashlib.sha256(channel.getpeercert(binary_form=True)).hexdigest() != fingerprint:
@@ -87,7 +90,7 @@ def exercise(core, mib, benchmark):
 
                 reader = threading.Thread(target=collect_events, daemon=True)
                 reader.start()
-                with connect(port, fingerprint) as channel:
+                with connect(port, fingerprint, delay_hello=True) as channel:
                     peer = frame(channel, "PAIR_REQUEST", code=invite["code"].rsplit(":", 1)[1], label="LAN test")
                     assert peer["type"] == "PAIR_RESPONSE"
 
