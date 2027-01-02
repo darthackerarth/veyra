@@ -1,15 +1,14 @@
 use crate::{
-    protocol::{self, CHUNK_MAX, Media, Request, Response, VERSION},
+    protocol::{self, CHUNK_MAX, Media, OpenResult, Request, Response, VERSION},
     security,
 };
-use ring::digest;
+use aws_lc_rs::digest;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     collections::{HashSet, VecDeque},
-    fs::{self, File, OpenOptions},
+    fs::{self, File},
     io::{self, Read, Seek, SeekFrom, Write},
-    os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
     sync::Mutex,
     time::{Duration, Instant},
@@ -139,6 +138,15 @@ impl Receiver {
     }
 
     pub fn session(&self, io: &mut (impl Read + Write), event: impl Fn(Value)) -> io::Result<()> {
+        self.session_with_open_status(io, event, None)
+    }
+
+    pub fn session_with_open_status(
+        &self,
+        io: &mut (impl Read + Write),
+        event: impl Fn(Value),
+        open_status: Option<&dyn Fn(&str) -> OpenResult>,
+    ) -> io::Result<()> {
         let send = protocol::write_frame;
         if !matches!(
             protocol::read_frame(io)?,
@@ -180,12 +188,27 @@ impl Receiver {
             &Response::Capabilities {
                 chunk_max: CHUNK_MAX,
                 file_max: self.file_max,
+                open_status: open_status.is_some(),
             },
         )?;
         let request: Request = protocol::read_frame(io)?;
         let id = match &request {
             Request::MediaOffer { id, .. } | Request::Cancel { id } => id,
-            Request::Ping {} => return send(io, &Response::Pong {}),
+            Request::Ping {} => {
+                if open_status.is_some() {
+                    event(json!({"type": "peer_seen", "device": device}));
+                }
+                return send(io, &Response::Pong {});
+            }
+            Request::OpenStatus { id } => {
+                if !protocol::is_hex(id, 32) {
+                    return send(io, &error("BAD_ID"));
+                }
+                let status = open_status.map_or(OpenResult::Unknown, |query| {
+                    query(&format!("{device}-{id}"))
+                });
+                return send(io, &Response::OpenResult { status });
+            }
             _ => return send(io, &error("EXPECTED_OFFER")),
         };
         if !protocol::is_hex(id, 32) {
@@ -287,7 +310,7 @@ impl Receiver {
                         fs::remove_dir_all(&initializing)?;
                         return Err(err);
                     }
-                    File::open(&self.staging)?.sync_all()?;
+                    crate::sync_directory(&self.staging)?;
                 }
                 shared.active.insert(key.clone());
                 drop(shared);
@@ -370,12 +393,11 @@ impl Receiver {
             let _ = fs::remove_file(&data);
             return send(io, &Response::TransferComplete {});
         }
-        let mut file = OpenOptions::new()
+        let mut file = crate::private_file()
             .read(true)
             .write(true)
             .create(true)
             .truncate(false)
-            .mode(0o600)
             .open(&data)?;
         let mut offset = file.seek(SeekFrom::End(0))?;
         if offset > offer.size {
@@ -428,6 +450,7 @@ impl Receiver {
             file.sync_data()?;
             return send(io, &error("INTEGRITY"));
         }
+        drop(file);
         {
             let lock = self.shared.lock().unwrap();
             if !peer.is_file() {
@@ -444,7 +467,7 @@ impl Receiver {
                 }
                 Err(e) => return Err(e),
             }
-            File::open(&self.inbox)?.sync_all()?;
+            crate::sync_directory(&self.inbox)?;
             save(&done, &true)?;
             fs::remove_file(data)?;
         }
@@ -468,7 +491,12 @@ impl Drop for ActiveTransfer<'_> {
     }
 }
 
+#[cfg(windows)]
+use crate::windows::same_file;
+
+#[cfg(unix)]
 fn same_file(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
     match (fs::symlink_metadata(a), fs::symlink_metadata(b)) {
         (Ok(a), Ok(b)) => a.is_file() && b.is_file() && a.ino() == b.ino() && a.dev() == b.dev(),
         _ => false,
@@ -490,16 +518,16 @@ fn save(path: &Path, value: &impl Serialize) -> io::Result<()> {
         .parent()
         .ok_or_else(|| io::Error::other("invalid state path"))?;
     let temp = folder.join(format!(".tmp-{}", security::random_hex::<16>()?));
-    let mut file = OpenOptions::new()
+    let mut file = crate::private_file()
         .create_new(true)
         .write(true)
-        .mode(0o600)
         .open(&temp)?;
     let result = (|| {
         serde_json::to_writer(&mut file, value)?;
         file.sync_all()?;
+        drop(file);
         fs::hard_link(&temp, path)?;
-        File::open(folder)?.sync_all()
+        crate::sync_directory(folder)
     })();
     fs::remove_file(temp)?;
     result

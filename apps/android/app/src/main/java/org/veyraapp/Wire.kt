@@ -58,7 +58,6 @@ internal data class Endpoint(val host: String, val port: Int) {
 }
 
 internal data class Peer(val id: String, val token: String, val pin: String, val address: Endpoint)
-internal class WireFailure(val code: String) : IOException(code)
 
 internal class Attempt {
     @Volatile var cancelled = false
@@ -113,6 +112,9 @@ internal class Wire(private val socket: SSLSocket) : Closeable {
     fun authenticate(peer: Peer): JSONObject =
         send("AUTH_RESPONSE", "device" to peer.id, "token" to peer.token).expect("CAPABILITIES")
 
+    fun openingStatus(id: String): String =
+        send("OPEN_STATUS", "id" to id).expect("OPEN_RESULT").getString("status")
+
     fun sendUrl(id: String, url: String) {
         send("MEDIA_OFFER", "id" to id, "media" to obj("kind" to "url", "url" to url))
             .expect("TRANSFER_COMPLETE")
@@ -152,8 +154,12 @@ internal class Wire(private val socket: SSLSocket) : Closeable {
     override fun close() = socket.close()
 
     companion object {
-        fun connect(address: Endpoint, pin: String, attempt: Attempt): Wire {
+        private val contexts = LinkedHashMap<String, SSLContext>(16, .75f, true)
+
+        @Synchronized private fun contextFor(pin: String): SSLContext {
+            contexts[pin]?.let { return it }
             require(pin.matches(Regex("[a-f0-9]{64}")))
+            val expected = pin.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
             val trust = object : X509TrustManager {
                 override fun getAcceptedIssuers() = emptyArray<X509Certificate>()
                 override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) =
@@ -163,25 +169,33 @@ internal class Wire(private val socket: SSLSocket) : Closeable {
                     val certificate = chain[0]
                     certificate.checkValidity()
                     val actual = MessageDigest.getInstance("SHA-256").digest(certificate.encoded)
-                    val expected = pin.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
                     if (!MessageDigest.isEqual(expected, actual)) throw CertificateException("Veyra identity mismatch")
                 }
             }
             val context = SSLContext.getInstance("TLSv1.3")
             context.init(null, arrayOf(trust), null)
+            context.clientSessionContext.sessionTimeout = 300
+            if (contexts.size >= 16) contexts.remove(contexts.keys.first())
+            contexts[pin] = context
+            return context
+        }
+
+        fun connect(address: Endpoint, pin: String, attempt: Attempt, connectTimeout: Int = 6000): Wire {
+            val context = contextFor(pin)
             val raw = Socket()
             try {
                 attempt.track(raw)
-                raw.connect(InetSocketAddress(InetAddress.getByName(address.host), address.port), 6000)
+                raw.connect(InetSocketAddress(InetAddress.getByName(address.host), address.port), connectTimeout)
                 val tls = context.socketFactory.createSocket(raw, address.host, address.port, true) as SSLSocket
                 tls.enabledProtocols = arrayOf("TLSv1.3")
-                tls.soTimeout = 15_000
+                tls.soTimeout = if (connectTimeout < 6000) 2500 else 15_000
                 tls.tcpNoDelay = true
                 tls.startHandshake()
                 return Wire(tls).also { wire ->
                     if (wire.send("HELLO", "version" to 1).expect("HELLO").getInt("version") != 1) {
                         throw WireFailure("VERSION_OR_HELLO")
                     }
+                    tls.soTimeout = 15_000
                 }
             } catch (failure: Exception) {
                 runCatching { raw.close() }

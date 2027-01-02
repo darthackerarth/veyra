@@ -1,14 +1,17 @@
 package org.veyraapp
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.text.InputType
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
@@ -23,6 +26,7 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Spinner
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import java.io.EOFException
@@ -31,7 +35,6 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.Executors
 import javax.net.ssl.SSLException
 import org.json.JSONArray
-import kotlin.math.abs
 
 class MainActivity : Activity() {
     private val bg = Color.rgb(11, 20, 32)
@@ -65,6 +68,8 @@ class MainActivity : Activity() {
     private var armedUntil = 0L
     private var distance = 54
     private var lastProgress = 0L
+    private lateinit var quickStatus: TextView
+    @Volatile private var foundPeers = emptyList<Found>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,6 +88,11 @@ class MainActivity : Activity() {
         updateActions()
         discovery = Discovery(this, ::showDiscovery) { discoveryStatus.setText(R.string.discovery_error) }
         if (savedInstanceState == null && storageAvailable) receiveShare(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateQuickStatus()
     }
 
     override fun onStart() {
@@ -186,6 +196,37 @@ class MainActivity : Activity() {
             })
         }
 
+        section(body, R.string.quick_title).also { card ->
+            quickStatus = label(card, R.string.quick_service_off, 14)
+            toggle(card, R.string.quick_enable, HandoffService.ENABLED) { enabled ->
+                if (enabled && Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 121)
+                }
+                if (enabled) startQuickService() else stopService(Intent(this, HandoffService::class.java))
+                quickStatus.postDelayed(::updateQuickStatus, 450)
+            }
+            toggle(card, R.string.quick_show_overlay, HandoffService.OVERLAY) { startQuickService() }
+            toggle(card, R.string.quick_alternative, HandoffService.SINGLE_TAP) {}
+            toggle(card, R.string.quick_start_boot, HandoffService.BOOT) {}
+            action(card, R.string.quick_overlay_settings) {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")))
+            }
+            action(card, R.string.quick_media_access) {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            }
+            action(card, R.string.quick_arm_window) {
+                val windows = (2..6).toList()
+                AlertDialog.Builder(this).setTitle(R.string.quick_arm_window)
+                    .setSingleChoiceItems(windows.map { getString(R.string.quick_seconds, it) }.toTypedArray(),
+                        preferences.getInt("arm_window", 3) - 2) { dialog, choice ->
+                        preferences.edit().putInt("arm_window", windows[choice]).apply()
+                        dialog.dismiss()
+                    }.show()
+            }
+        }
+
         section(body, R.string.activity_history).also { card ->
             action(card, R.string.view_history) {
                 val history = JSONArray(preferences.getString("history", "[]"))
@@ -200,6 +241,40 @@ class MainActivity : Activity() {
                     .setPositiveButton(android.R.string.ok, null).show()
             }
         }
+    }
+
+    private fun toggle(parent: LinearLayout, id: Int, key: String, changed: (Boolean) -> Unit) {
+        parent.addView(Switch(this).apply {
+            if (key == HandoffService.ENABLED) this.id = R.id.quick_service_switch
+            setText(id)
+            isChecked = preferences.getBoolean(key, false)
+            setOnCheckedChangeListener { _, enabled ->
+                preferences.edit().putBoolean(key, enabled).apply()
+                changed(enabled)
+            }
+        })
+    }
+
+    private fun updateQuickStatus() {
+        if (!::quickStatus.isInitialized) return
+        val service = when {
+            HandoffService.live != null -> getString(R.string.quick_notification)
+            else -> getString(R.string.quick_service_off)
+        }
+        val notificationManager = getSystemService(android.app.NotificationManager::class.java)
+        val allowed = notificationManager.isNotificationListenerAccessGranted(
+            android.content.ComponentName(this, VeyraMediaListener::class.java))
+        quickStatus.text = listOf(
+            service,
+            getString(if (Settings.canDrawOverlays(this)) R.string.quick_overlay_on else R.string.quick_overlay_required),
+            getString(if (allowed) R.string.quick_media_on else R.string.quick_media_off)
+        ).joinToString(" · ")
+        startQuickService()
+    }
+
+    private fun startQuickService() {
+        if (!preferences.getBoolean(HandoffService.ENABLED, false)) return
+        runCatching { startForegroundService(Intent(this, HandoffService::class.java)) }
     }
 
     private fun section(parent: LinearLayout, title: Int): LinearLayout = LinearLayout(this).apply {
@@ -254,6 +329,7 @@ class MainActivity : Activity() {
     private fun peerLabel(peer: Peer): String = "Veyra " + peer.pin.take(12) + " · " + peer.address
 
     private fun showDiscovery(found: List<Found>) {
+        foundPeers = found
         discovered.removeAllViews()
         discoveryStatus.setText(if (found.isEmpty()) R.string.discovery_empty else R.string.discovery_found)
         found.take(12).forEach {
@@ -283,20 +359,14 @@ class MainActivity : Activity() {
 
     private fun receiveShare(intent: Intent) {
         if (intent.action != Intent.ACTION_SEND || work != null || !storageAvailable) return
-        @Suppress("DEPRECATION")
-        val stream = runCatching { intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) }.getOrNull()
-        if (stream?.scheme == "content") {
-            selectFile(stream)
-        } else {
-            val shared = runCatching { intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() }.getOrNull()
-            val link = shared?.take(8192)?.let { Regex("https?://[^\\s<>\"]+", RegexOption.IGNORE_CASE).find(it)?.value }
-            if (link != null) {
+        when (val media = SharedMediaResolver.resolve(intent)) {
+            is ResolvedMedia.File -> selectFile(media.uri)
+            is ResolvedMedia.Link -> {
                 uri = null
-                url.setText(link)
+                url.setText(media.url)
                 updateActions()
-            } else {
-                status.setText(R.string.bad_content)
             }
+            null -> status.setText(R.string.bad_content)
         }
     }
 
@@ -368,7 +438,7 @@ class MainActivity : Activity() {
     private fun checkPeer() {
         val peer = selected() ?: return status.setText(R.string.select_peer)
         runJob(R.string.checking) { attempt ->
-            Wire.connect(peer.address, peer.pin, attempt).use {
+            connectPaired(peer, attempt).use {
                 it.authenticate(peer)
                 it.send("PING").expect("PONG")
             }
@@ -405,7 +475,7 @@ class MainActivity : Activity() {
             val id = newId()
             runJob(R.string.sending) { attempt ->
                 reconnect(attempt) {
-                    Wire.connect(peer.address, peer.pin, attempt).use {
+                    connectPaired(peer, attempt).use {
                         it.authenticate(peer)
                         it.sendUrl(id, link)
                     }
@@ -435,7 +505,7 @@ class MainActivity : Activity() {
 
     private fun sendPending(peer: Peer, entry: Pending, attempt: Attempt) {
         reconnect(attempt) {
-            Wire.connect(peer.address, peer.pin, attempt).use {
+            connectPaired(peer, attempt).use {
                 val capabilities = it.authenticate(peer)
                 it.sendFile(entry, attempt, capabilities, ::report)
             }
@@ -446,6 +516,19 @@ class MainActivity : Activity() {
             uri = null
             complete("file")
         }
+    }
+
+    private fun connectPaired(peer: Peer, attempt: Attempt): Wire {
+        val prefix = "Veyra ${peer.pin.take(12)}"
+        val discovered = foundPeers.firstOrNull { it.name == prefix || it.name.startsWith("$prefix ") }?.address
+        if (discovered != null && discovered != peer.address) {
+            try {
+                return Wire.connect(discovered, peer.pin, attempt, 1200)
+            } catch (_: java.io.IOException) {
+                attempt.check()
+            }
+        }
+        return Wire.connect(peer.address, peer.pin, attempt)
     }
 
     private fun reconnect(attempt: Attempt, block: () -> Unit) {
@@ -474,7 +557,7 @@ class MainActivity : Activity() {
     private fun clearPending(entry: Pending, peer: Peer?) {
         runJob(R.string.checking) { attempt ->
             if (peer != null) {
-                Wire.connect(peer.address, peer.pin, attempt).use {
+                connectPaired(peer, attempt).use {
                     it.authenticate(peer)
                     it.send("CANCEL", "id" to entry.id).expect("CANCEL")
                 }
@@ -578,24 +661,23 @@ class MainActivity : Activity() {
             override fun onDown(event: MotionEvent): Boolean = true
             override fun onDoubleTap(event: MotionEvent): Boolean {
                 val now = android.os.SystemClock.elapsedRealtime()
-                armedUntil = now + 3000
+                val duration = preferences.getInt("arm_window", 3).coerceIn(2, 6) * 1000L
+                armedUntil = now + duration
                 gesture.setText(R.string.armed)
                 gesture.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                 gesture.postDelayed({
                     if (android.os.SystemClock.elapsedRealtime() >= armedUntil) gesture.setText(R.string.gesture_hint)
-                }, 3050)
+                }, duration + 50)
                 return true
             }
             override fun onFling(first: MotionEvent?, last: MotionEvent, vx: Float, vy: Float): Boolean {
                 if (first == null || android.os.SystemClock.elapsedRealtime() > armedUntil) return false
-                val x = last.x - first.x
-                val y = last.y - first.y
-                if (maxOf(abs(x), abs(y)) < dp(distance) || maxOf(abs(vx), abs(vy)) < dp(200)) return false
-                val direction = if (abs(x) >= abs(y)) { if (x > 0) 0 else 1 } else { if (y < 0) 2 else 3 }
+                val direction = Direction.fromDelta(last.x - first.x, last.y - first.y, dp(distance).toFloat())
+                    ?: return false
                 armedUntil = 0
                 gesture.setText(R.string.gesture_hint)
-                val id = preferences.getString("direction_" + direction, null)
-                val destination = peers.find { it.id == id }
+                val id = preferences.getString(direction.mapping, null)
+                val destination = peers.singleOrNull() ?: peers.find { it.id == id }
                 if (destination != null) send(destination) else status.setText(R.string.unmapped)
                 return true
             }

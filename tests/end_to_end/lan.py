@@ -32,12 +32,15 @@ def read(channel, size):
     return bytes(buffer)
 
 
-def connect(port, fingerprint):
+def connect(port, fingerprint, *, delay_hello=False):
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
     context.minimum_version = context.maximum_version = ssl.TLSVersion.TLSv1_3
     raw = socket.create_connection(("127.0.0.1", port), timeout=20)
+    if delay_hello:
+        # Let accept finish before ClientHello to exercise Windows socket inheritance.
+        time.sleep(0.15)
     channel = context.wrap_socket(raw, server_hostname="localhost")
     try:
         if hashlib.sha256(channel.getpeercert(binary_form=True)).hexdigest() != fingerprint:
@@ -48,6 +51,25 @@ def connect(port, fingerprint):
     except Exception:
         channel.close()
         raise
+
+
+def benchmark_urls(port, fingerprint, auth):
+    samples = []
+    for n in range(100):
+        start = time.perf_counter_ns()
+        with connect(port, fingerprint) as channel:
+            auth(channel)
+            ready = time.perf_counter_ns()
+            receipt = frame(channel, "MEDIA_OFFER", id=f"{n+1:032x}", media={
+                "kind": "url", "url": "https://example.com/benchmark"
+            })
+            end = time.perf_counter_ns()
+            assert receipt["type"] == "TRANSFER_COMPLETE"
+            samples.append((end - start, end - ready))
+    for label, series in zip(("fresh TLS", "authenticated"), zip(*samples)):
+        ordered = sorted(series)
+        values = " ".join(f"p{q}={ordered[q-1] / 1e6:.2f}ms" for q in (50, 95, 99))
+        print(f"URL loopback {label} to receipt (n=100): {values}")
 
 
 def exercise(core, mib, benchmark):
@@ -79,22 +101,38 @@ def exercise(core, mib, benchmark):
                         event = json.loads(line)
                         if event["type"] in {"url", "file"}:
                             events.append(event)
+                        if event["type"] == "url":
+                            proc.stdin.write(json.dumps({
+                                "type": "open_result", "id": event["id"], "status": "skipped",
+                            }) + "\n")
+                            proc.stdin.flush()
 
                 reader = threading.Thread(target=collect_events, daemon=True)
                 reader.start()
-                with connect(port, fingerprint) as channel:
+                with connect(port, fingerprint, delay_hello=True) as channel:
                     peer = frame(channel, "PAIR_REQUEST", code=invite["code"].rsplit(":", 1)[1], label="LAN test")
                     assert peer["type"] == "PAIR_RESPONSE"
 
                 def auth(channel):
-                    assert frame(channel, "AUTH_RESPONSE", device=peer["device"],
-                                 token=peer["token"])["type"] == "CAPABILITIES"
+                    caps = frame(channel, "AUTH_RESPONSE", device=peer["device"], token=peer["token"])
+                    assert caps["type"] == "CAPABILITIES" and caps["open_status"] is True
 
                 with connect(port, fingerprint) as channel:
                     auth(channel)
                     assert frame(channel, "MEDIA_OFFER", id="1" * 32, media={
                         "kind": "url", "url": "https://example.com/watch?t=12"
                     })["type"] == "TRANSFER_COMPLETE"
+
+                with connect(port, fingerprint) as channel:
+                    auth(channel)
+                    assert frame(channel, "OPEN_STATUS", id="1" * 32) == {
+                        "type": "OPEN_RESULT", "status": "skipped",
+                    }
+                with connect(port, fingerprint) as channel:
+                    auth(channel)
+                    assert frame(channel, "OPEN_STATUS", id="9" * 32) == {
+                        "type": "OPEN_RESULT", "status": "unknown",
+                    }
 
                 chunk = b"Veyra LAN data!\x00" * 16_384  # 256 KiB
                 assert len(chunk) == 262_144
@@ -128,8 +166,9 @@ def exercise(core, mib, benchmark):
                 with next(inbox.glob("*-fixture.bin")).open("rb") as file:
                     assert hashlib.file_digest(file, "sha256").hexdigest() == media["sha256"]
                 elapsed = time.monotonic() - started
-                print("PASS: loopback pairing, TLS 1.3, URL and resumed verified file")
+                print("PASS: loopback pairing, TLS 1.3, URL, opening receipts and resumed verified file")
                 if benchmark:
+                    benchmark_urls(port, fingerprint, auth)
                     print(f"{mib} MiB in {elapsed:.3f}s ({mib / elapsed:.2f} MiB/s, loopback including verification)")
             finally:
                 if proc.poll() is None:

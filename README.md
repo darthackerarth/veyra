@@ -4,15 +4,17 @@
 
 [GitHub · darthackerarth/veyra](https://github.com/darthackerarth/veyra)
 
-Gesture-driven, secure, cross-platform media handoff over local networks and Bluetooth.
-
-Veyra sends links and files from an Android phone to a Linux desktop over the local network. Pair the two devices, share a link or choose a file, then send it with a button or an in-app directional swipe. The receiver can open web links in the desktop's existing browser session, and you can play received audio and video with mpv.
+Veyra sends links and files from Android to Windows or Linux over the local network. Pair once, then use the Android share sheet or the optional floating gesture control. External gestures require a compatible media session. An accepted open request does not confirm playback.
 
 [Português brasileiro](README.pt-BR.md) · [Architecture](docs/ARCHITECTURE.md) · [Protocol](docs/PROTOCOL.md) · [Test report](docs/TEST_REPORT.md) · [Roadmap](ROADMAP.md)
 
+## Veyra 0.3 alpha
+
+Windows and Android quick handoff are in validation in the [draft pull request](https://github.com/darthackerarth/veyra/pull/1). See [Windows installation](docs/WINDOWS_INSTALLATION.md), [app compatibility](docs/COMPATIBILITY.md), and [physical acceptance](docs/ACCEPTANCE_03.md).
+
 ## Development status
 
-The Linux amd64 receiver was built and packaged on Kali. GitHub Actions passed the Linux TCP and GUI tests and built an [Android debug APK and unsigned AAB](https://github.com/darthackerarth/veyra/actions/runs/53175727291/artifacts/18414819114). Physical Android–Linux validation is pending. Check [Compatibility](docs/COMPATIBILITY.md) for verified behavior and current limits.
+See [current builds and validation](PROJECT_STATE.md). The steps below cover Linux. For Windows 11 use the [Windows guide](docs/WINDOWS_INSTALLATION.md).
 
 ## Quick start
 
