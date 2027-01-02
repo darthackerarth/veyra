@@ -9,6 +9,9 @@ O APK declara Android 10 a partir da API 29 e usa target API 35. **Toque duplo e
 | VLC e players locais | Condicional a uma URL HTTP(S) publicada ou URI de vídeo concedida ao Veyra. Um caminho privado ou título é insuficiente. | Compartilhar vídeo por `content://` ou usar o seletor de arquivos. |
 | Google Fotos | Condicional aos mesmos metadados e permissões. A presença de um vídeo em reprodução não concede leitura. | Compartilhar arquivo ou link disponibilizado pelo aplicativo. |
 | Instagram e TikTok | Sem integração específica. Usam a área flutuante somente se expuserem um identificador utilizável por sessão. | Usar o compartilhamento nativo ou copiar um link oferecido pelo aplicativo. |
+| Twitch e Vimeo | Sem validação física. A sessão precisa publicar uma URL utilizável. | Compartilhar o link público. |
+| Spotify e streaming protegido | Sem integração de reprodução ou transferência de DRM. | Compartilhar link público. O destino pode exigir login. |
+| Vídeo HTML5 | Depende da sessão publicada pelo navegador e pelo site. | Compartilhar a página. |
 | Outras origens elegíveis | Sessão publicada com identificador transferível e autorização de leitura quando necessário. | Compartilhar uma URL ou arquivo concedido. |
 | DRM, somente título, URI privada, janelas que ocultam overlays | Fluxo externo indisponível para o conteúdo. | Link ou arquivo explicitamente compartilhável, se a origem o oferecer. |
 

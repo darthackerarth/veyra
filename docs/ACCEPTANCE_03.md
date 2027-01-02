@@ -34,3 +34,9 @@ sudo apt install ./veyra_0.3.0~alpha_amd64.deb
 No Android, pareie por convite antes de habilitar **Envio rápido**. Autorize notificações, acesso às sessões e a sobreposição, e ative **Mostrar controle flutuante**. Abra uma mídia em reprodução, toque duas vezes na área flutuante e deslize a partir do indicador. O controle de toque simples e o botão dos Ajustes rápidos são alternativas configuráveis. O app oferece uma janela de dois a seis segundos com padrão de três. Com um só computador, qualquer direção funciona. Com vários, configure uma direção para cada um em **Gestos**.
 
 O APK debug usa a chave de teste gerada pelo ambiente de build. Uma compilação assinada com outra chave pode impedir atualização por cima de uma instalação existente. Confira a origem e o hash antes de instalar. O AAB unsigned é um artefato de build.
+
+## Consumo e latência
+
+Em aparelho de teste, compare períodos iguais de 30 minutos com envio rápido desligado, ligado em repouso e com envios repetidos. Mantenha brilho, rede e alimentação constantes. Antes e depois de cada período salve localmente os resultados de `adb shell dumpsys meminfo org.veyraapp` e `adb shell dumpsys batterystats org.veyraapp`. Registre PSS e diferenças de consumo estimado, inclusive o estado de carga. No Windows use `Get-Process Veyra,veyra-daemon | Select-Object Name,WorkingSet64,CPU`. Repita após bloquear e desbloquear o celular. Não confunda estimativa do Android com medição elétrica.
+
+Para cada rede, registre 100 envios de URL pública e separe o instante do gesto, indicação visual, recibo de entrega, aceite de abertura e primeiro quadro reproduzido quando observável. Use uma única base de tempo, por exemplo filmagem dos dois aparelhos com conteúdo de teste. Conte falhas e calcule percentis apenas para amostras válidas, informando o total.

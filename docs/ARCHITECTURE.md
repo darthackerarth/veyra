@@ -25,3 +25,7 @@ The Android Global Gesture Engine has explicit states from `IDLE` through activa
 See [protocol semantics](PROTOCOL.md), [application compatibility](COMPATIBILITY.md) and [physical acceptance](ACCEPTANCE_03.md).
 
 Direction assignments are user preferences. Wi-Fi addresses, signal strength and handset orientation do not supply a physical target position. UWB would require supported ranging hardware, permission and a product-specific calibration step on both sides. For large files, resumption preserves verified progress. Starting playback while a file is still arriving would need a separately authorized player integration that consumes integrity-checked segments. The alpha opens a file once it has completed verification.
+
+The listener polls in nonblocking mode. Each accepted socket explicitly switches to blocking I/O before rustls starts. The worker sets read and write timeouts against its existing deadlines. This separation matters on Winsock, where accepted sockets inherit listener mode.
+
+Android quick handoff stages a file once and preserves its offer ID during bounded transport retries. Each attempt reads a fresh immutable discovery snapshot and authenticates against the stored pin. A matching DNS-SD name alone grants no trust. Delivery ends retries. The optional opening query uses a separate connection and cannot undo a successful receipt.

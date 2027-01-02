@@ -2,6 +2,10 @@
 
 ## 0.3.0-alpha
 
+- Restore blocking I/O on accepted Windows sockets before the timed TLS handshake.
+- Recheck Android discovery results during bounded retries with exponential backoff and jitter.
+- Measure loopback URL receipt percentiles before and after connection setup.
+
 - Windows x64 desktop agent, tray and optional login startup.
 - Android foreground service, authorized floating control, directional selection and media-session resolver.
 - Local opening receipts for previously authorized Windows senders, with file integrity verification.

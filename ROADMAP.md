@@ -1,11 +1,10 @@
 # Roadmap
 
-| Phase | Status | Remaining acceptance criteria |
-| --- | --- | --- |
-| Foundation | Implemented | Address findings from the hosted RustSec audit |
-| Android–Linux MVP | Linux and Android CI builds passed, physical validation pending | Verify discovery and transfers on a physical phone and Linux desktop, and review key storage |
-| Veyra experience | In-app gestures implemented in source | Calibrate on physical devices, add optional floating affordance, browser extensions, open/playback acknowledgments and timed resume |
-| Expansion | Planned | BLE GATT, transport negotiation, native keychains, Windows, macOS, iOS, validated integrations |
-| Distribution | Local DEB built | Publish source and a verified alpha from CI, then expand package formats and signing |
+The [current alpha](PROJECT_STATE.md) targets Android and Windows 11 x64 on a private LAN. Linux remains an interoperability target.
 
-BLE Classic file transfer, background playback control, and spatial targeting are investigations. Wi-Fi and BLE signal strength do not provide dependable direction. Hardware-supported UWB is a separate future option.
+1. Complete [physical acceptance](docs/ACCEPTANCE_03.md), including installer upgrades, private firewall scope, tray operation, revocation, DHCP changes and interrupted transfers.
+2. Record foreground service behavior under Doze and OEM battery policies. Test the floating control, tile and share sheet by app version in the [compatibility matrix](docs/COMPATIBILITY.md).
+3. Measure delivery, OS opening and playback separately over Wi-Fi and Ethernet. Evaluate authenticated progressive streaming and browser integration after LAN reliability is established.
+4. Review signing, secure storage and release evidence before distributing an alpha. Additional desktop and mobile platforms follow later.
+
+Bluetooth Classic and BLE are suspended. Gesture directions use explicit mappings.

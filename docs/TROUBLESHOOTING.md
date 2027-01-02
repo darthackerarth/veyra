@@ -13,3 +13,14 @@
 | mpv or a website starts at the beginning | A timestamp in a shared URL is preserved. A YouTube session timestamp is applied only when an eligible session provides a supported URL and usable position. |
 
 On the same machine, `hostname -I` lists addresses to help identify the intended interface. Veyra does not expose a local web console. Keep receiver output private if running the Rust binary directly.
+
+### Windows disconnects before pairing
+
+If the first TLS handshake aborts on Windows, confirm that the running daemon includes commit `6e01e64`. From a source checkout with Rust and Python 3.12, run the following in PowerShell.
+
+```powershell
+cargo build --locked --target x86_64-pc-windows-msvc
+python tests/end_to_end/lan.py target/x86_64-pc-windows-msvc/debug/veyra-daemon.exe --benchmark
+```
+
+This test creates temporary state on loopback. It deliberately delays the first TLS handshake. A passing result isolates the local receiver from discovery and external firewall configuration. Keep certificate checks and firewall protection enabled.

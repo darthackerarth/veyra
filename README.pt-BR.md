@@ -4,7 +4,7 @@
 
 [GitHub · darthackerarth/veyra](https://github.com/darthackerarth/veyra)
 
-O Veyra envia links e arquivos de um celular Android para um computador Linux pela rede local. Pareie os dispositivos, compartilhe um link ou selecione um arquivo e envie pelo botão ou por um gesto dentro do app. O receptor pode abrir links na sessão atual do navegador. Áudios e vídeos recebidos podem ser reproduzidos com o mpv.
+O Veyra envia links e arquivos do Android ao Windows ou Linux pela rede local. Depois de parear, use o compartilhamento do Android ou o controle flutuante opcional. Gestos externos dependem de uma sessão de mídia compatível. O aceite da abertura não comprova reprodução.
 
 [English](README.md) · [Arquitetura](docs/ARCHITECTURE.md) · [Protocolo](docs/PROTOCOL.md) · [Resultados de testes](docs/TEST_REPORT.md) · [Roadmap](ROADMAP.md)
 
@@ -14,7 +14,7 @@ A atualização está em validação no [PR de Windows e envio por gestos](https
 
 ## Estado da versão
 
-O receptor Linux amd64 foi compilado e empacotado no Kali. No GitHub Actions, os testes Linux por TCP e da interface gráfica passaram, e o build Android gerou um [APK de depuração e um AAB sem assinatura](https://github.com/darthackerarth/veyra/actions/runs/53175727291/artifacts/18414819114). A validação com um aparelho Android e um desktop Linux segue pendente. Veja a [compatibilidade](docs/COMPATIBILITY.md).
+Consulte o [estado das compilações e validações](PROJECT_STATE.md). Os passos abaixo cobrem Linux. Para Windows 11, siga o [guia Windows](docs/WINDOWS_INSTALLATION.md).
 
 ## Primeiro envio
 

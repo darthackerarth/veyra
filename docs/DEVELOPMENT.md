@@ -27,6 +27,6 @@ Record the hardware, filesystem, network, runtime, sample size and release commi
 
 ## Distribution
 
-CI checks Rust formatting and static analysis, scans the staged tree for common secret formats, runs RustSec audits and Linux tests, builds a DEB, runs Android lint/build, and collects a debug APK, unsigned AAB, dependency inventory and checksums. The CycloneDX file covers the resolved Rust graph for the Linux target. Android and OS runtime inventories are separate future work. Review CI logs and inspect the actual artifacts. The alpha workflow requires the tag, passing jobs and a maintainer's explicit physical test confirmation. It creates a prerelease.
+CI checks Rust formatting and static analysis, scans the staged tree for common secret formats, runs RustSec audits and Linux tests, builds a DEB, runs Android lint/build, and collects a debug APK, unsigned AAB, dependency inventory and checksums. The CycloneDX file covers the resolved Rust graph for the Linux target. Android Maven dependencies and Windows Python and Rust components have separate inventories. OS components require separate review. Review CI logs and inspect the actual artifacts. The alpha workflow requires the tag, passing jobs and a maintainer's explicit physical test confirmation. It creates a prerelease.
 
 The Rust lockfile captures the selected registry checksums. CI pins the Gradle archive and GitHub Actions commits. Android build dependency verification and dependency updates need review when preparing distribution. Keep keystores and signing credentials outside the repository.

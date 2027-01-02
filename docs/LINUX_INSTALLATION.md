@@ -5,8 +5,8 @@
 From the project root, install the package built on Kali:
 
 ```sh
-(cd dist && sha256sum -c 'veyra_0.1.0~alpha_amd64.deb.sha256')
-sudo apt install ./dist/veyra_0.1.0~alpha_amd64.deb
+(cd dist && sha256sum -c 'veyra_0.3.0~alpha_amd64.deb.sha256')
+sudo apt install ./dist/veyra_0.3.0~alpha_amd64.deb
 veyra
 ```
 
@@ -27,7 +27,7 @@ sudo apt update
 sudo apt install build-essential dpkg-dev python3 python3-tk openssl xdg-utils iproute2 avahi-utils avahi-daemon
 cargo test --locked
 ./scripts/package-linux.sh
-sudo apt install ./dist/veyra_0.1.0~alpha_amd64.deb
+sudo apt install ./dist/veyra_0.3.0~alpha_amd64.deb
 ```
 
 Use the architecture in the package filename if building on a different CPU. The package links against the build host's runtime libraries. Kali was the local build environment. Debian and Ubuntu runners require verification against their own builds. Fedora and Arch packaging is planned.
