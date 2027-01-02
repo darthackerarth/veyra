@@ -19,10 +19,15 @@ def main(apk):
     started = adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
     assert "Status: ok" in started, started
     width, height = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
-    for _ in range(14):
+    for step in range(24):
         adb("shell", "uiautomator", "dump", "/sdcard/veyra-test.xml")
         xml = ElementTree.fromstring(adb("shell", "cat", "/sdcard/veyra-test.xml"))
-        if "--screenshot" in sys.argv and not Path("android-15.png").exists() and xml.find(f".//node[@package='{PACKAGE}']") is not None:
+        if xml.find(f".//node[@package='{PACKAGE}']") is None:
+            if step % 3 == 2:
+                adb("shell", "am", "start", "-W", "-n", f"{PACKAGE}/.MainActivity")
+            time.sleep(.5)
+            continue
+        if "--screenshot" in sys.argv and not Path("android-15.png").exists():
             # Capture only the fresh CI emulator, before pairing or displaying any invitation.
             png = subprocess.check_output(["adb", "exec-out", "screencap", "-p"], timeout=20)
             assert png.startswith(b"\x89PNG\r\n\x1a\n")
@@ -33,7 +38,7 @@ def main(apk):
             adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
             break
         adb("shell", "input", "swipe", str(width // 2), str(height * 4 // 5),
-            str(width // 2), str(height // 3), "400")
+            str(width // 2), str(height * 3 // 5), "650")
     else:
         raise RuntimeError("Quick handoff setting was not visible")
     adb("shell", "input", "keyevent", "KEYCODE_HOME")

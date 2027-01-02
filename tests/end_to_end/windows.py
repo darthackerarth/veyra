@@ -1,4 +1,5 @@
 """Smoke test the EXE installation and background session on a Windows runner."""
+from contextlib import contextmanager
 import ctypes
 from ctypes import wintypes
 import json
@@ -24,15 +25,27 @@ def wait_ready(port, process, timeout=20):
     raise RuntimeError("The installed background receiver never opened its port")
 
 
+@contextmanager
+def clean_profile(root):
+    # ShellExecute passes LOCALAPPDATA to the default browser too. Keep its
+    # open profile outside the installation fixture, even after Veyra exits.
+    state = Path(os.environ["LOCALAPPDATA"]) / "Veyra"
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        raise RuntimeError("Run this installation test on a clean Windows Actions runner")
+    state.mkdir(exist_ok=False)
+    try:
+        yield state
+    finally:
+        state.rename(root / "test-state")
+
+
 def main(installer):
-    with tempfile.TemporaryDirectory(prefix="veyra-windows-test-") as folder:
+    with tempfile.TemporaryDirectory(prefix="veyra-windows-test-") as folder, clean_profile(Path(folder)) as state:
         root = Path(folder)
         installed = root / "program"
-        env = dict(os.environ, LOCALAPPDATA=str(root))
         subprocess.run([installer, "/S", f"/D={installed}"], check=True, timeout=120)
         app = installed / "Veyra.exe"
         daemon = installed / "veyra-daemon.exe"
-        state = root / "Veyra"
         inbox = root / "inbox"
         with subprocess.Popen([daemon, state, inbox, "127.0.0.1:0", "1"],
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as core:
@@ -62,12 +75,12 @@ def main(installer):
         user.IsWindowVisible.argtypes = (wintypes.HWND,)
         user.PostMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
 
-        with subprocess.Popen([app, "--background"], env=env) as desktop:
+        with subprocess.Popen([app, "--background"]) as desktop:
             try:
                 wait_ready(port, desktop)
                 hwnd = user.FindWindowW(None, "Veyra")
                 assert not hwnd or not user.IsWindowVisible(hwnd)
-                subprocess.run([app], env=env, check=True, timeout=15)
+                subprocess.run([app], check=True, timeout=15)
                 end = time.monotonic() + 5
                 while time.monotonic() < end:
                     hwnd = user.FindWindowW(None, "Veyra")
@@ -99,7 +112,7 @@ def main(installer):
                 print("PASS: installed EXE, persistent pinned identity, opening in the interactive session")
             finally:
                 if desktop.poll() is None:
-                    subprocess.run([app, "--shutdown"], env=env, check=True, timeout=15)
+                    subprocess.run([app, "--shutdown"], check=True, timeout=15)
                     try:
                         desktop.wait(timeout=10)
                     except subprocess.TimeoutExpired:
